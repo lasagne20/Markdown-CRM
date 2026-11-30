@@ -175,6 +175,12 @@ export class DateProperty extends Property {
     }
 
     override getDefaultValue() {
+        // Une date explicite (YYYY-MM-DD) est déjà au format de stockage :
+        // getDateForOption remplacerait toute valeur non spéciale par la
+        // date du jour, détruisant un défaut configuré explicitement
+        if (this.default && /^\d{4}-\d{2}-\d{2}$/.test(String(this.default))) {
+            return String(this.default);
+        }
         return this.formatDateForStorage(this.getDateForOption(this.default))
     }
 

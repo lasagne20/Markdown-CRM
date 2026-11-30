@@ -1,6 +1,7 @@
 import { Vault } from '../vault/Vault';
 import { ClassConfig, PropertyConfig, PopulateConfig } from './interfaces';
 import { IApp } from '../interfaces/IApp';
+import { Property } from '../properties/Property';
 import { resolveNamedDefaultValue } from '../utils/Utils';
 
 /**
@@ -454,7 +455,23 @@ export class PopulateManager {
                         finalValues[propName] = defaultValue;
                     }
                 } else {
-                    finalValues[propName] = defaultValue;
+                    // Résoudre via l'instance de propriété quand c'est possible :
+                    // DateProperty y transforme "today"/"tomorrow" en date réelle
+                    // (sinon le littéral finit dans le frontmatter et le renommage
+                    // du fichier produit "today - xxx"), IdProperty génère un UUID.
+                    // Seulement pour un défaut non vide : un défaut explicitement
+                    // vide ('') doit le rester.
+                    let finalValue = defaultValue;
+                    if (defaultValue !== '' && defaultValue !== null) {
+                        const property = this.createPropertyFromConfig(propName, propConfig);
+                        if (property) {
+                            const resolved = property.getDefaultValue();
+                            if (resolved !== undefined && resolved !== null && resolved !== '') {
+                                finalValue = resolved;
+                            }
+                        }
+                    }
+                    finalValues[propName] = finalValue;
                 }
             }
         }
@@ -467,6 +484,29 @@ export class PopulateManager {
         }
 
         return finalValues;
+    }
+
+    /**
+     * Instantiate a property from its config to resolve dynamic default
+     * values (DateProperty: "today" -> real date; IdProperty: fresh UUID).
+     * Returns null when the config loader is not reachable (no factory):
+     * callers then fall back to the raw configured value.
+     */
+    private createPropertyFromConfig(propName: string, propConfig: PropertyConfig): Property | null {
+        try {
+            const factory = this.vault.getDynamicClassFactory?.();
+            const configManager = factory?.getConfigManager?.();
+            const configLoader = configManager?.['configLoader'];
+            if (configLoader?.createProperty) {
+                // Real configs carry their name (added at load time by the
+                // ConfigLoader); tests and direct callers may omit it
+                const configWithName = { name: propName, ...propConfig };
+                return configLoader.createProperty(configWithName);
+            }
+        } catch (error) {
+            // Fall back to the raw default value
+        }
+        return null;
     }
 
     /**
