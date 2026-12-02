@@ -9,6 +9,7 @@ export interface PropertyConfig {
     properties?: { [key: string]: PropertyConfig } | PropertyTableRow[];
     hint?: string;
     defaultValue?: any;
+    quickSelect?: string[] | string; // Pour DateProperty - boutons de sélection rapide (yesterday, today, tomorrow, next-week), indépendant de defaultValue
     formula?: string; // Pour FormulaProperty
     display?: 'object' | 'table' | 'tabs'; // Pour ObjectProperty - mode d'affichage simple
     displayContainer?: DisplayContainer; // Pour ObjectProperty - configuration avancée personnalisée

@@ -338,9 +338,16 @@ export class ConfigLoader {
             case 'RatingProperty':
                 return new RatingProperty(propertyName, this.vault, options);
             
-            case 'DateProperty':
-                const defaultValues = config.defaultValue ? [config.defaultValue] : [];
-                return new DateProperty(propertyName,  this.vault, defaultValues, options);
+            case 'DateProperty': {
+                // quickSelect contrôle les boutons de sélection rapide sous
+                // le champ ; defaultValue est uniquement la valeur par défaut.
+                // Avant, defaultValue servait aussi de liste de boutons (un
+                // defaultValue "today" affichait un bouton en dessous du champ).
+                const quickSelect = Array.isArray(config.quickSelect)
+                    ? config.quickSelect
+                    : (config.quickSelect ? [config.quickSelect] : []);
+                return new DateProperty(propertyName,  this.vault, quickSelect, options);
+            }
             
             case 'RangeDateProperty':
                 return new RangeDateProperty(propertyName, this.vault, options);
