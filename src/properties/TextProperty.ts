@@ -6,15 +6,78 @@ import { Vault } from "../vault/Vault";
 export class TextProperty extends Property {
   override type: string = "text";
 
+  // Longueur au-delà de laquelle le texte est affiché en extrait
+  // (première phrase) au lieu d'être déversé entier dans la cellule
+  private static readonly SHORT_TEXT_MAX = 100;
+  private static readonly EXCERPT_MAX = 140;
+
   constructor(name: string, vault: Vault, args: {icon?: string, aliases?: string[], tooltip?: string} = {}) {
     super(name, vault, args);
+  }
+
+  /**
+   * Extrait d'affichage d'un texte long : première phrase (ou premiers
+   * caractères si la phrase est interminable), espaces et retours à la
+   * ligne repliés, suite signalée par une ellipse.
+   */
+  private getExcerpt(value: string): string {
+    const collapsed = value.replace(/\s+/g, " ").trim();
+    if (collapsed.length <= TextProperty.SHORT_TEXT_MAX) {
+      return collapsed;
+    }
+    const sentence = collapsed.match(/^[^.!?]+[.!?]/);
+    let excerpt = sentence
+      ? sentence[0]
+      : collapsed.slice(0, TextProperty.SHORT_TEXT_MAX).trimEnd();
+    if (excerpt.length > TextProperty.EXCERPT_MAX) {
+      excerpt = excerpt.slice(0, TextProperty.EXCERPT_MAX).trimEnd() + "…";
+    } else if (excerpt.length < collapsed.length) {
+      excerpt += " …";
+    }
+    return excerpt;
+  }
+
+  /**
+   * Remplit le lien d'affichage : extrait (première phrase) pour un texte
+   * long, texte complet sinon, liens wiki préservés. Le texte complet reste
+   * accessible au survol (title) et à l'édition (clic → textarea).
+   */
+  private applyTextToLink(link: HTMLElement, value: any) {
+    const stringValue = typeof value === 'string' ? value :
+                       (Array.isArray(value) ? (value as any[]).join(', ') :
+                       (value ? String(value) : ''));
+
+    const excerpt = this.getExcerpt(stringValue);
+    link.innerHTML = excerpt
+      ? excerpt.replace(/\[\[(.*?)(?:\|(.*?))?\]\]/g, (_match: string, path: string, alias: string) => {
+        const display = alias || path;
+        return `<strong><a href="#" data-path="${path}">${display}</a></strong>`;
+      })
+      : "";
+
+    // Texte complet au survol quand l'affichage est tronqué
+    if (excerpt !== stringValue.trim()) {
+      link.title = stringValue;
+    } else {
+      // ?. : tolère les faux liens des tests partiels
+      (link as any).removeAttribute?.("title");
+    }
+  }
+
+  /**
+   * Après une édition : réafficher l'extrait, pas le texte brut entier.
+   */
+  protected override refreshFieldLinkDisplay(link: HTMLElement, value: any) {
+    this.applyTextToLink(link, value);
   }
 
   override createFieldInput(value: string) {
     const textarea = document.createElement("textarea");
     textarea.value = value || "";
     textarea.classList.add("field-textarea");
-    textarea.rows = 4; // Default number of rows
+    // Agrandir le textarea pour les textes longs : édition confortable
+    const lines = (value || "").split("\n").length;
+    textarea.rows = Math.min(15, Math.max(4, lines + 1));
     textarea.style.resize = "vertical"; // Allow vertical resizing
 
     // Add autocomplete functionality
@@ -32,18 +95,7 @@ export class TextProperty extends Property {
 
   override createFieldLink(value: string) {
     const link = document.createElement("div");
-    
-    // Ensure value is a string - handle arrays or other types
-    const stringValue = typeof value === 'string' ? value : 
-                       (Array.isArray(value) ? (value as any[]).join(', ') : 
-                       (value ? String(value) : ''));
-    
-    link.innerHTML = stringValue
-      ? stringValue.replace(/\[\[(.*?)(?:\|(.*?))?\]\]/g, (_match: string, path: string, alias: string) => {
-        const display = alias || path;
-        return `<strong><a href="#" data-path="${path}">${display}</a></strong>`;
-      })
-      : "";
+    this.applyTextToLink(link, value);
     link.classList.add("field-textlink");
     link.style.cursor = this.static ? "default" : "text";
     if (!this.static) {

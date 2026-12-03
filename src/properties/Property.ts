@@ -326,11 +326,11 @@ export class Property {
         const link = this.createFieldLink(currentField);
 
         if (this.static) {
-            link.style.display = "block";
+            link.style.display = "";
             input.style.display = "none";
         } else {
             if (currentField) {
-                link.style.display = "block";
+                link.style.display = "";
                 input.style.display = "none";
             } else {
                 input.style.display = "block";
@@ -423,18 +423,27 @@ export class Property {
                 this.vault.app.sendNotice?.(`Valeur invalide pour "${this.name}" : modification refusée`);
             } catch { /* notice indisponible (tests) : ignorer */ }
             input.style.display = "none";
-            link.style.display = "block";
+            link.style.display = "";
             return;
         }
         const toSave = raw === '' ? '' : validated;
         await update(toSave);
         // Always exit edit mode — never leave the input stuck open
         input.style.display = "none";
-        link.textContent = this.getPretty(toSave) || toSave;
+        this.refreshFieldLinkDisplay(link, toSave);
+        link.style.display = "";
+    }
+
+    /**
+     * Refreshes the read-only display (link) after an edit or a reload.
+     * Base implementation shows the pretty value; subclasses with a
+     * specific display (ex: TextProperty excerpt) can override.
+     */
+    protected refreshFieldLinkDisplay(link: HTMLElement, value: any) {
+        link.textContent = this.getPretty(value) || value;
         if ((link as HTMLAnchorElement).href) {
-            (link as HTMLAnchorElement).href = this.getLink(toSave);
+            (link as HTMLAnchorElement).href = this.getLink(value);
         }
-        link.style.display = "block";
     }
 
     /**
