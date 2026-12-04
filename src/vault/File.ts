@@ -97,14 +97,25 @@ export class File implements IFile {
         targetFileName = this.getName();
       }
       try {
-        // Ne pas créer de sous-dossier automatiquement - déplacer directement
-        // Always move only the .md file, never the folder
-        // The parent-child recursion system will handle moving children
-        let newFilePath = `${targetFolderPath}/${targetFileName}`;
+        // Toujours déplacer uniquement le fichier .md, jamais le dossier.
+        // joinPath évite le slash initial quand targetFolderPath est vide
+        // (fichier à la racine) : "/nom/nom.md" ne se résout pas via getFile
+        // mais Obsidian normalise le chemin au rename → "Destination file
+        // already exists!" sur un doublon que la garde ci-dessous ne voit pas.
+        let newFilePath = targetFolderPath
+            ? `${targetFolderPath}/${targetFileName}`
+            : String(targetFileName);
 
         // Vérification si le fichier cible existe déjà
         const existingFile = await this.vault.app.getFile(newFilePath);
         if (existingFile && existingFile.path === newFilePath) {
+            if (existingFile.path !== this.getPath()) {
+                // Un AUTRE fichier occupe déjà la destination (doublon dans le
+                // vault) : on ne.move pas, on ne l'écrase pas.
+                console.warn(
+                    `Déplacement ignoré : "${newFilePath}" existe déjà (doublon). "${this.getPath()}" reste à sa position.`
+                );
+            }
             this.lock = false;
             return;
         }

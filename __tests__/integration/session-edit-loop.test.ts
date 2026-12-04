@@ -364,7 +364,11 @@ describe('Simulation de session : édition + renommage + déplacements de parent
             // 1. Édition d'une propriété simple (sans renommage)
             try {
                 await panel!.updatePropertyValue('etat', ETATS[i % ETATS.length]);
-                const v = (await app.getMetadata({ path: currentPath } as IFile))['etat'];
+                // Les processes onPropertyChange peuvent renommer le fichier
+                // pendant l'appel (RenameFileAction) : lire le chemin vivant
+                // du panneau, currentPath n'est rafraîchi qu'en fin d'itération.
+                const livePath = panel!.getFile()?.getPath();
+                const v = (await app.getMetadata({ path: livePath } as IFile))['etat'];
                 if (v !== ETATS[i % ETATS.length]) {
                     problems.push(`itération ${i} I2: etat non persisté (fichier="${v}")`);
                 }

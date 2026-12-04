@@ -337,7 +337,7 @@ export class Vault {
             if (directfile.path in Object.keys(this.files)) {
                 return this.files[directfile.path];
             }
-            return await this.createClasse(directfile);
+            return await this.createClasse(directfile, false);
         }
 
 
@@ -395,7 +395,8 @@ export class Vault {
             if (file.path in Object.keys(this.files)) {
                 return this.files[file.path];
             }
-            return await this.createClasse(file);
+            // Résolution d'un lien existant : pas une création, pas de processes onCreate
+            return await this.createClasse(file, false);
         }
         if (log) {
             console.error("Fichier non trouvé : " + name);
@@ -446,7 +447,11 @@ export class Vault {
                 return undefined;
             }
         }
-        return await this.createClasse(file);
+        // onCreate = false : charger un fichier existant (ouverture d'une
+        // fiche, recherche, enfants) n'est pas une création. Les processes
+        // onCreate ne doivent tourner que pour un fichier réellement créé,
+        // ce que fait Vault.createFile en appelant explicitement onCreate().
+        return await this.createClasse(file, false);
     }
 
     async createFile(classeType: null | typeof Classe = null, name: string = "", args: {parent? : Classe, properties?: { [key: string]: any }} = {}): Promise<File | undefined> {

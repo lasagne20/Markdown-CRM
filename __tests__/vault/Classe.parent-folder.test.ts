@@ -305,10 +305,11 @@ describe('Classe - Parent Folder Configuration', () => {
             await (childClasse as any).updateParentFolder();
 
             // Verify child was moved directly to Parent/Child.md (no subfolder)
+            // Parent est à la racine : pas de slash initial dans le chemin cible
             const moveCalls = (mockApp.move as jest.Mock).mock.calls;
             const childMoveCall = moveCalls.find((call: any[]) => call[0].basename === 'Child');
             expect(childMoveCall).toBeDefined();
-            expect(childMoveCall[1]).toMatch(/\/Parent\/Child\.md$/);
+            expect(childMoveCall[1]).toBe('Parent/Child.md');
         });
 
         test('should place child with grandchildren in its own folder directly under parent', async () => {
@@ -363,13 +364,14 @@ describe('Classe - Parent Folder Configuration', () => {
             await (childClasse as any).updateParentFolder();
 
             // Verify child got its own folder directly under parent: Parent/Child
+            // Parent à la racine → chemin sans slash initial
             const createFolderCalls = (mockApp.createFolder as jest.Mock).mock.calls;
-            expect(createFolderCalls.some((call: any[]) => call[0].endsWith('/Parent/Child'))).toBe(true);
+            expect(createFolderCalls.some((call: any[]) => call[0] === 'Parent/Child')).toBe(true);
             
             // Verify child was moved to Parent/Child/Child.md (no Projets subfolder)
             const moveCalls = (mockApp.move as jest.Mock).mock.calls;
             expect(moveCalls.some((call: any[]) => 
-                call[0].basename === 'Child' && call[1].endsWith('/Parent/Child/Child.md')
+                call[0].basename === 'Child' && call[1] === 'Parent/Child/Child.md'
             )).toBe(true);
         });
     });

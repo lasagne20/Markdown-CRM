@@ -6,6 +6,16 @@ import { Data } from './Data';
 import { PropertyNavigator } from '../utils/PropertyNavigator';
 import { jsonValuesEqual } from '../utils/Utils';
 
+/**
+ * Joint un dossier et un nom sans produire de slash initial quand le dossier
+ * est vide (fichier à la racine). "/nom" ne se résout pas via getFile mais
+ * Obsidian le normalise au rename, ce qui faisait échouer les déplacements
+ * de parents situés à la racine ("Destination file already exists!").
+ */
+function joinFolderPath(folderPath: string, name: string): string {
+    return folderPath ? `${folderPath}/${name}` : name;
+}
+
 export class Classe {
     protected static Properties: { [key: string]: Property } = {};
     public static parentPropertyName?: string;
@@ -454,7 +464,9 @@ export class Classe {
             
             if (isChild) {
                 try {
-                    const childClasse = await this.vault.createClasse(file);
+                    // Chargement d'un enfant existant : pas une création,
+                    // pas de processes onCreate en cascade
+                    const childClasse = await this.vault.createClasse(file, false);
                     if (childClasse) {
                         children.push(childClasse);
                     }
@@ -617,7 +629,7 @@ export class Classe {
                     const currentParentFolderName = parentFolderPath.substring(parentFolderPath.lastIndexOf("/") + 1);
                     const parentDedicatedFolderPath = currentParentFolderName === parentBaseName
                         ? parentFolderPath
-                        : `${parentFolderPath}/${parentBaseName}`;
+                        : joinFolderPath(parentFolderPath, parentBaseName);
                     
                     if (this.file && this.file.getFolderPath().startsWith(parentDedicatedFolderPath)) {
                         return;
@@ -660,7 +672,7 @@ export class Classe {
             parentDedicatedFolderPath = parentFolderPath;
         } else {
             // Parent needs to be moved to a new dedicated folder
-            parentDedicatedFolderPath = `${parentFolderPath}/${parentBaseName}`;
+            parentDedicatedFolderPath = joinFolderPath(parentFolderPath, parentBaseName);
             
             const parentDedicatedFolder = await this.vault.app.getFile(parentDedicatedFolderPath);
             if (!parentDedicatedFolder) {
