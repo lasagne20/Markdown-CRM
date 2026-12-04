@@ -303,7 +303,7 @@ export class MediaProperty extends FileProperty{
       link.setAttribute("full-text", currentField || "");
       link.addEventListener("click", async (event) => await this.modifyField(event));
       link.classList.add("field-link");
-      link.style.display = "block";
+      link.style.display = "";
       link.style.whiteSpace = "nowrap";
       link.style.overflow = "hidden";
       link.style.textOverflow = "ellipsis";

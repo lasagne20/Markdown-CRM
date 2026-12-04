@@ -323,7 +323,7 @@ describe('Property', () => {
             expect(updateFn).toHaveBeenCalledWith('validated value');
             expect(input.style.display).toBe('none');
             expect(link.textContent).toBe('validated value');
-            expect(link.style.display).toBe('block');
+            expect(link.style.display).toBe('');
         });
 
         it('should REJECT an invalid value instead of saving the raw input', async () => {
@@ -342,7 +342,7 @@ describe('Property', () => {
             expect(updateFn).not.toHaveBeenCalled();
             // Le champ ne reste pas bloqué en mode édition
             expect(input.style.display).toBe('none');
-            expect(link.style.display).toBe('block');
+            expect(link.style.display).toBe('');
         });
 
         it('should update href for anchor elements', async () => {

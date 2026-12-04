@@ -303,7 +303,7 @@ describe('RangeDateProperty', () => {
             const link = container.children[0] as HTMLElement;
             const input = container.children[1] as HTMLElement;
 
-            expect(link.style.display).toBe('block');
+            expect(link.style.display).toBe('');
             expect(input.style.display).toBe('none');
         });
 
@@ -340,7 +340,7 @@ describe('RangeDateProperty', () => {
 
             expect(mockUpdate).toHaveBeenCalledWith('2023-02-26');
             expect(input.style.display).toBe('none');
-            expect(link.style.display).toBe('block');
+            expect(link.style.display).toBe('');
             expect(link.textContent).toMatch(/dimanche 26 février 2023/);
         });
 
@@ -353,7 +353,7 @@ describe('RangeDateProperty', () => {
 
             expect(mockUpdate).toHaveBeenCalledWith('2023-02-26 to 2023-02-28');
             expect(input.style.display).toBe('none');
-            expect(link.style.display).toBe('block');
+            expect(link.style.display).toBe('');
             expect(link.textContent).toMatch(/dimanche 26 février 2023 au mardi 28 février 2023/);
         });
 

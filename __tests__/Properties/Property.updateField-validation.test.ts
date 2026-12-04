@@ -46,7 +46,7 @@ describe('updateField ne doit pas persister une saisie invalide', () => {
         await prop.updateField(update, input, link as any);
 
         expect(update).not.toHaveBeenCalled();
-        expect(link.style.display).toBe('block');
+        expect(link.style.display).toBe('');
         expect(input.style.display).toBe('none');
     });
 
@@ -58,7 +58,7 @@ describe('updateField ne doit pas persister une saisie invalide', () => {
         await prop.updateField(update, input, link as any);
 
         expect(update).toHaveBeenCalledWith('contact@example.fr');
-        expect(link.style.display).toBe('block');
+        expect(link.style.display).toBe('');
     });
 
     it('Link invalide ("abc") : rejeté, rien n\'est sauvegardé', async () => {
@@ -79,7 +79,7 @@ describe('updateField ne doit pas persister une saisie invalide', () => {
         await prop.updateField(update, input, link as any);
 
         expect(update).not.toHaveBeenCalled();
-        expect(link.style.display).toBe('block');
+        expect(link.style.display).toBe('');
     });
 
     it('Number valide ("12,5" accepté tel quel ou "12" validé) : sauvegardé', async () => {

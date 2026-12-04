@@ -164,7 +164,7 @@ export class DateProperty extends Property {
                 const date = this.getDateForOption(option);  // Obtenir la date pour l'option choisie
                 await update(this.formatDateForStorage(date));
                 link.textContent = this.formatDateForDisplay(this.formatDateForStorage(date));
-                link.style.display = "block";
+                link.style.display = "";
                 input.style.display = "none";
             }); 
     
@@ -227,7 +227,7 @@ export class DateProperty extends Property {
         // (Captured at render time: a derived RangeDateProperty only sets
         // static during getDisplay.)
         if (this.static) {
-            link.style.display = "block";
+            link.style.display = "";
             input.style.display = "none";
             fieldContainer.appendChild(link);
             fieldContainer.appendChild(input);
@@ -236,7 +236,7 @@ export class DateProperty extends Property {
 
         // Affichage initial : Si la date existe, afficher le lien
         if (currentField && this.validate(value)) {
-            link.style.display = "block";
+            link.style.display = "";
             input.style.display = "none";
         } else {
             input.style.display = "block";
@@ -261,7 +261,7 @@ export class DateProperty extends Property {
             await update(value);  // Met à jour avec la date au format "YYYY-MM-DD"
             input.style.display = "none";
             link.textContent = this.formatDateForDisplay(value);  // Affichage avec le mois en lettres
-            link.style.display = "block";
+            link.style.display = "";
         } else {
             await update(input.value);
         }

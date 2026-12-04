@@ -219,7 +219,7 @@ describe('NumberProperty', () => {
             const link = container.querySelector('.field-link') as HTMLElement;
             const input = container.querySelector('.field-input') as HTMLElement;
             
-            expect(link.style.display).toBe('block');
+            expect(link.style.display).toBe('');
             expect(input.style.display).toBe('none');
         });
 
@@ -232,7 +232,7 @@ describe('NumberProperty', () => {
             const linkValid = containerValid.querySelector('.field-link') as HTMLElement;
             const inputValid = containerValid.querySelector('.field-input') as HTMLElement;
             
-            expect(linkValid.style.display).toBe('block');
+            expect(linkValid.style.display).toBe('');
             expect(inputValid.style.display).toBe('none');
             
             // Invalid value - should show input
@@ -258,7 +258,7 @@ describe('NumberProperty', () => {
             expect(updateFn).toHaveBeenCalledWith('456');
             expect(input.style.display).toBe('none');
             expect(link.textContent).toBe('456 kg');
-            expect(link.style.display).toBe('block');
+            expect(link.style.display).toBe('');
         });
 
         it('should update field with empty value', async () => {

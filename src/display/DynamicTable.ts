@@ -145,7 +145,12 @@ export class DynamicTable {
         
         this.config.columns?.forEach((col, index) => {
             const th = document.createElement('th');
-            
+
+            // Largeur de colonne optionnelle (appliquée aussi à la rangée de filtres)
+            if (col.width) {
+                th.style.width = col.width;
+            }
+
             // Create header content with title and count
             const headerContent = document.createElement('div');
             headerContent.style.display = 'flex';
@@ -198,7 +203,12 @@ export class DynamicTable {
         
         this.config.columns?.forEach((col, index) => {
             const th = document.createElement('th');
-            
+
+            // Même largeur que l'en-tête pour aligner les filtres
+            if (col.width) {
+                th.style.width = col.width;
+            }
+
             // Automatically determine filter type
             const propName = col.propertyName || col.name;
             const filterType = this.getAutomaticFilterType(propName, this.tableData.files);
@@ -389,6 +399,13 @@ export class DynamicTable {
                                 // Display the property's interactive component
                                 const propertyDisplay = await property.getDisplay(file);
                                 td.appendChild(propertyDisplay);
+
+                                // Infobulle avec le texte complet (les cellules sont tronquées en CSS)
+                                const textEl = (propertyDisplay.classList?.contains('field-textlink')
+                                    ? propertyDisplay
+                                    : propertyDisplay.querySelector('.field-textlink')) as HTMLElement | null;
+                                const fullText = textEl?.textContent?.trim();
+                                if (fullText) td.title = fullText;
                             } else {
                                 // Fallback to text value if property not found
                                 const value = await this.getNestedPropertyValue(file, propName);

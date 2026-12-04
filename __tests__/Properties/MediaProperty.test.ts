@@ -858,7 +858,7 @@ describe('MediaProperty', () => {
             
             expect(link.href).toBe('http://localhost/#');
             expect(link.classList.contains('field-link')).toBe(true);
-            expect(link.style.display).toBe('block');
+            expect(link.style.display).toBe('');
         });
     });
 
@@ -893,7 +893,7 @@ describe('MediaProperty', () => {
             
             // Test link properties
             expect(link.href).toBe('http://localhost/#');
-            expect(link.style.display).toBe('block');
+            expect(link.style.display).toBe('');
         });
 
         it('should return early when no current field', () => {

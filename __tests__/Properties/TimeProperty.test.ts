@@ -260,7 +260,7 @@ describe('TimeProperty', () => {
             
             expect(link).toBeTruthy();
             expect(input).toBeTruthy();
-            expect(link?.style.display).toBe('block');
+            expect(link?.style.display).toBe('');
             // L'input est initialisé par flatpickr, donc on vérifie qu'il existe mais pas nécessairement qu'il soit caché
             expect(input).toBeTruthy();
         });
@@ -305,7 +305,7 @@ describe('TimeProperty', () => {
             
             expect(mockUpdate).toHaveBeenCalledWith('14:30');
             expect(input.style.display).toBe('none');
-            expect(link.style.display).toBe('block');
+            expect(link.style.display).toBe('');
             expect(link.textContent).toBe('14:30');
         });
 

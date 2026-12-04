@@ -479,7 +479,7 @@ describe('LinkProperty', () => {
 
             // Must always exit edit mode regardless of validation result
             expect(input.style.display).toBe('none');
-            expect(link.style.display).toBe('block');
+            expect(link.style.display).toBe('');
             // Une URL invalide n'est PLUS persistée : la saisie brute
             // n'est plus sauvegardée quand la validation échoue
             expect(mockUpdate).not.toHaveBeenCalled();
@@ -498,7 +498,7 @@ describe('LinkProperty', () => {
             await linkProperty.updateField(mockUpdate, input, link);
 
             expect(input.style.display).toBe('none');
-            expect(link.style.display).toBe('block');
+            expect(link.style.display).toBe('');
             // Validated value should have http:// prefix added
             expect(mockUpdate).toHaveBeenCalledWith('http://linkedin.com/in/test');
         });

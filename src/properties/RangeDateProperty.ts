@@ -217,7 +217,7 @@ export class RangeDateProperty extends DateProperty {
 
         // Affichage initial : Si la plage de dates existe, afficher le lien
         if (currentField && this.validate(value)) {
-            link.style.display = "block";
+            link.style.display = "";
             input.style.display = "none";
         } else {
             input.style.display = "block";
@@ -237,7 +237,7 @@ export class RangeDateProperty extends DateProperty {
             await update(value);  // Met à jour avec la plage de dates au format "YYYY-MM-DD to YYYY-MM-DD"
             input.style.display = "none";
             link.textContent = this.formatDateRangeForDisplay(value);  // Affichage avec le mois en lettres
-            link.style.display = "block";
+            link.style.display = "";
         } else {
             await update(input.value);
         }

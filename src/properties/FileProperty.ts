@@ -244,7 +244,7 @@ export class FileProperty extends LinkProperty{
         link.href = this.getLink(value);
         link.textContent = currentField || "";
         link.classList.add("field-link");
-        link.style.display = "block"
+        link.style.display = ""
         fieldContainer.appendChild(link);
 
         return fieldContainer;

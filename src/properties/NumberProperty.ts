@@ -113,11 +113,11 @@ export class NumberProperty extends Property {
         const link = this.createFieldLink(currentField);
 
         if (this.static) {
-            link.style.display = "block";
+            link.style.display = "";
             input.style.display = "none";
         } else {
             if (currentField && this.validate(value)) {
-                link.style.display = "block";
+                link.style.display = "";
                 input.style.display = "none";
             } else {
                 input.style.display = "block";
@@ -161,7 +161,7 @@ export class NumberProperty extends Property {
                     this.vault.app.sendNotice?.(`Valeur invalide pour "${this.name}" : modification refusée`);
                 } catch { /* notice indisponible (tests) : ignorer */ }
                 input.style.display = "none";
-                link.style.display = "block";
+                link.style.display = "";
                 return;
             }
         }
@@ -169,7 +169,7 @@ export class NumberProperty extends Property {
         await update(value);
         input.style.display = "none";
         link.textContent = value ? `${value} ${this.unit}` : "";
-        link.style.display = "block";
+        link.style.display = "";
     }
 
     override createFieldInput(value: string) {

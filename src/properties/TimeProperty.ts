@@ -40,7 +40,7 @@ export class TimeProperty extends Property {
 
         // Affichage initial
         if (value && this.validate(value)) {
-            link.style.display = "block";
+            link.style.display = "";
             input.style.display = "none";
         } else {
             input.style.display = "block";
@@ -132,7 +132,7 @@ export class TimeProperty extends Property {
         if (value) {
             input.style.display = "none";
             link.textContent = this.formatTimeForDisplay(value);
-            link.style.display = "block";
+            link.style.display = "";
         } else {
             link.textContent = "Aucune heure sélectionnée";
         }

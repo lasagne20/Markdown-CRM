@@ -49,6 +49,7 @@ export interface TableColumnConfig {
     name: string;
     propertyName?: string;
     sort?: 'asc' | 'desc'; // Direction du tri par défaut (le tri est toujours activé)
+    width?: string; // Largeur de la colonne (ex: '30%', '120px') — les colonnes sans width se partagent l'espace restant
 }
 
 export interface TableSourceConfig {
