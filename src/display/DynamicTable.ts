@@ -983,6 +983,14 @@ export class DynamicTable {
             // For simple nested properties, get the value and format it directly
             const value = await this.getNestedPropertyValue(file, propertyPath);
             if (value !== undefined && value !== null) {
+                // Valeurs lien de fichier ([[...]]) : rendues cliquables au
+                // lieu du texte brut wiki-link — les chemins pointés (ex:
+                // clients.client) arrivent ici sans property display
+                // associé, et tombait sinon sur du [[Nom]] brut.
+                const linkElement = await this.renderFileLinkValue(value);
+                if (linkElement) {
+                    return linkElement;
+                }
                 // Format using our centralized formatting logic
                 container.textContent = this.formatValue(value, parts[parts.length - 1]);
             } else {
@@ -994,6 +1002,61 @@ export class DynamicTable {
             container.textContent = String(value || '-');
         }
 
+        return container;
+    }
+
+    /**
+     * Rend les liens de fichier [[Nom]] d'une valeur en ancres cliquables,
+     * avec la même navigation que les colonnes _fileName (getFromLink puis
+     * app.open). Le texte autour des liens est conservé. Retourne null si
+     * la valeur ne contient aucun lien (le rendu texte standard s'applique).
+     */
+    private async renderFileLinkValue(value: any): Promise<HTMLElement | null> {
+        const text = typeof value === 'string'
+            ? value
+            : (Array.isArray(value) ? value.filter(v => typeof v === 'string').join(', ') : null);
+        if (!text) {
+            return null;
+        }
+
+        const matches = Array.from(text.matchAll(/\[\[([^\][|]+)(?:\|[^\]]*)?\]\]/g));
+        if (matches.length === 0) {
+            return null;
+        }
+
+        const container = document.createElement('span');
+        let lastIndex = 0;
+        for (const match of matches) {
+            const name = match[1].trim();
+            const start = match.index ?? 0;
+            if (start > lastIndex) {
+                container.appendChild(document.createTextNode(text.slice(lastIndex, start)));
+            }
+            lastIndex = start + match[0].length;
+
+            const link = document.createElement('a');
+            link.href = '#';
+            link.className = 'file-link';
+            link.textContent = name;
+            link.onclick = async (event: MouseEvent) => {
+                event.preventDefault();
+                // Nouvel onglet : clic molette ou Ctrl/Cmd+clic
+                const newTab = event.button === 1 || event.ctrlKey || event.metaKey;
+                try {
+                    const classe = await this.vault.getFromLink(name);
+                    const path = classe?.getPath?.();
+                    if (path) {
+                        await this.vault.app.open(path, newTab);
+                    }
+                } catch (error) {
+                    console.error(`Table CRM : impossible d'ouvrir le lien [[${name}]]`, error);
+                }
+            };
+            container.appendChild(link);
+        }
+        if (lastIndex < text.length) {
+            container.appendChild(document.createTextNode(text.slice(lastIndex)));
+        }
         return container;
     }
 
