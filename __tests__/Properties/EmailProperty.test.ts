@@ -109,7 +109,6 @@ describe('EmailProperty', () => {
                 'user@', // Missing domain
                 'user@domain', // Missing TLD
                 'user@domain.c', // TLD too short (less than 2 chars)
-                'user name@domain.com', // Space in local part
                 'user@domain .com', // Space in domain
                 '', // Empty string
                 '   ', // Whitespace only
@@ -124,6 +123,14 @@ describe('EmailProperty', () => {
                 const result = emailProperty.validate(email);
                 expect(result).toBe('');
             });
+        });
+
+        it('should extract the first valid email from arbitrary pasted text', () => {
+            // Le champ reçoit un collage quelconque : extraire l'email au
+            // lieu de rejeter toute la chaîne (qui vidait la valeur)
+            expect(emailProperty.validate('user name@domain.com')).toBe('name@domain.com');
+            expect(emailProperty.validate(' test@example.com ')).toBe('test@example.com');
+            expect(emailProperty.validate('Flora Dupont <flor@in.fr> Tél: 04 78 81 48 23')).toBe('flor@in.fr');
         });
 
         it('should handle edge cases', () => {
@@ -143,9 +150,9 @@ describe('EmailProperty', () => {
             expect(emailProperty.validate('user.name@domain.com')).toBe('user.name@domain.com');
             expect(emailProperty.validate('user%name@domain.com')).toBe('user%name@domain.com');
             
-            // Invalid special characters
-            expect(emailProperty.validate('user#name@domain.com')).toBe('');
-            expect(emailProperty.validate('user@domain.com!')).toBe('');
+            // Invalid special characters : l'email valide DANS le texte est extrait
+            expect(emailProperty.validate('user#name@domain.com')).toBe('name@domain.com');
+            expect(emailProperty.validate('user@domain.com!')).toBe('user@domain.com');
         });
     });
 
@@ -331,9 +338,11 @@ describe('EmailProperty', () => {
         });
 
         it('should handle whitespace in emails', () => {
-            expect(emailProperty.validate(' test@example.com ')).toBe(''); // Should fail due to leading/trailing spaces
-            expect(emailProperty.validate('test @example.com')).toBe(''); // Should fail due to space in local part
-            expect(emailProperty.validate('test@ example.com')).toBe(''); // Should fail due to space in domain
+            // Espaces autour : l'email est extrait du collage
+            expect(emailProperty.validate(' test@example.com ')).toBe('test@example.com');
+            // Espace DANS l'adresse : pas d'email valide extractible
+            expect(emailProperty.validate('test @example.com')).toBe('');
+            expect(emailProperty.validate('test@ example.com')).toBe('');
         });
     });
 });

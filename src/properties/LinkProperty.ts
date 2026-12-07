@@ -82,10 +82,10 @@ export class LinkProperty extends Property{
       link.classList.add("field-link");
       link.oncontextmenu = (event) => {
         event.preventDefault();
-        // Copie l'URL COMPLETE : le texte affiché est la version tronquée
-        // (getPretty) et le clic droit doit emporter le lien entier, pas
-        // l'affichage raccourci
-        const fullUrl = this.getLink(value) || value;
+        // Copie la valeur "complète" de la propriété : le texte affiché est
+        // la version tronquée (getPretty) et le clic droit doit emporter
+        // le lien entier, pas l'affichage raccourci
+        const fullUrl = this.getCopyValue(value);
         if (fullUrl) {
             navigator.clipboard.writeText(fullUrl).then(() => {
             this.vault.app.sendNotice("Lien copié dans le presse-papiers");
@@ -93,5 +93,14 @@ export class LinkProperty extends Property{
         }
       };
       return link;
+    }
+
+    /**
+     * Valeur copiée par le clic droit sur le lien. Par défaut le lien
+     * complet (le texte affiché est tronqué). Surchargé par EmailProperty
+     * pour copier l'adresse nue : coller "mailto:..." est inutilisable.
+     */
+    getCopyValue(value: string): string {
+      return this.getLink(value) || value;
     }
 }

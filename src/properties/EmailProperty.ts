@@ -14,11 +14,14 @@ export class EmailProperty extends LinkProperty{
     }
 
     override validate(email: string): string {
-      const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
-      if(emailRegex.test(email)){
-          return email
-      }
-      return ""
+      // Le champ reçoit souvent un collage quelconque ("Flora Dupont
+      // <flor@in.fr> Tél: 04 78...") : extraire le premier email du texte
+      // au lieu de rejeter toute la chaîne (qui vidait la valeur).
+      if (email == null || typeof email !== 'string') return "";
+      const cleaned = email.replace(/^mailto:/i, "");
+      const emailRegex = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/;
+      const match = cleaned.match(emailRegex);
+      return match ? match[0] : "";
     }
 
     override createFieldContainer() {
@@ -30,6 +33,14 @@ export class EmailProperty extends LinkProperty{
 
     override getLink(value: string): string {
       return `mailto:${value}`
+    }
+
+    /**
+     * Le clic droit copie l'adresse nue : coller "mailto:..." dans un
+     * autre champ/carnet d'adresses est inutilisable.
+     */
+    override getCopyValue(value: string): string {
+      return value || "";
     }
 
 
