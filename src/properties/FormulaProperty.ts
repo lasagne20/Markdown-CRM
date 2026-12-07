@@ -72,11 +72,24 @@ export class FormulaProperty extends LinkProperty {
 
             const getName = () => classe.getName();
 
-            const formulaContent = 
+            // Identifiants du wrapper : une propriété portant l'un de ces
+            // noms ne doit pas être déstructurée en variable (sinon
+            // re-déclaration → SyntaxError qui fait échouer toutes les
+            // formules de la classe, cf. NameProperty "name" d'Institution).
+            // Les clés qui ne sont pas des identifiants JS valides (tirets...)
+            // sont aussi exclues de la déstructure : elles restent lisibles
+            // via properties["..."].
+            const wrapperReserved = ["vault", "file", "properties"];
+            const identifierRegex = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
+            const destructuredKeys = Object.keys(sanitizedProperties).filter(
+                (key) => !wrapperReserved.includes(key) && identifierRegex.test(key)
+            );
+
+            const formulaContent =
                 `
                     const properties = ${JSON.stringify(sanitizedProperties)};
-                    const name = "${getName()}";
-                    const { ${Object.keys(sanitizedProperties).join(", ")} } = properties;
+                    ${destructuredKeys.includes("name") ? "" : `const name = ${JSON.stringify(getName())};`}
+                    const { ${destructuredKeys.join(", ")} } = properties;
                     ${this.formula.includes("return") ? "" : "return "}${this.formula};
                 `;
 
