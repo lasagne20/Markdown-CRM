@@ -616,20 +616,28 @@ export class ConditionManager {
                                 break;
                             }
                         } else if (prop.type === 'object') {
-                            // Check nested properties inside ObjectProperty
-                            if (prop.properties) {
-                                for (const [nestedPropName, nestedProperty] of Object.entries(prop.properties)) {
+                            // Check nested properties inside ObjectProperty.
+                            // ATTENTION : la valeur d'une propriété imbriquée
+                            // (ex contacts dans clients) vit DANS la valeur
+                            // de l'ObjectProperty (clients: [{client: ...,
+                            // contacts: [[Alice]]}]) : nested.read(instance)
+                            // chercherait une clé top-level "contacts" qui
+                            // n'existe pas dans le frontmatter et renverrait
+                            // toujours undefined — aucun lien trouvé.
+                            const objectItems = await this.readObjectPropertyValue(prop, relatedInstance);
+                            for (const item of objectItems) {
+                                if (!item || typeof item !== 'object') { continue; }
+                                for (const [nestedPropName, nestedProperty] of Object.entries(prop.properties ?? {})) {
                                     const nested = nestedProperty as any;
                                     if (nested.type === 'file' || nested.type === 'multiFile') {
-                                        const nestedValue = await nested.read(relatedInstance);
-                                        if (this.hasLinkToDocument(nestedValue, instanceFileName, instanceFilePath)) {
+                                        if (this.hasLinkToDocument(item[nestedPropName], instanceFileName, instanceFilePath)) {
                                             hasLink = true;
                                             break;
                                         }
                                     }
                                 }
+                                if (hasLink) { break; }
                             }
-                            if (hasLink) break;
                         }
                     }
                 }
@@ -641,47 +649,63 @@ export class ConditionManager {
         } else {
             // Outgoing: This instance has properties pointing TO related class
             // Example: Person.projects → Action
-            let propertiesToCheck: { [key: string]: any } = {};
+
+            // Résout chaque lien brut ([[Nom]]) vers une instance de la
+            // classe liée et l'ajoute aux instances liées
+            const resolveLinks = async (rawValue: any): Promise<void> => {
+                const links = Array.isArray(rawValue) ? rawValue : [rawValue];
+                for (const link of links) {
+                    if (!link) { continue; }
+                    const linkedFile = await this.vault.getFromLink(link);
+                    if (linkedFile && linkedFile.getClassName() === condition.relatedClass) {
+                        linkedInstances.push(linkedFile);
+                    }
+                }
+            };
 
             if (condition.linkProperty) {
-                // Check specific property
-                const property = instance.getProperty(condition.linkProperty);
-                if (property && (property.type === 'file' || property.type === 'multiFile')) {
-                    propertiesToCheck[condition.linkProperty] = property;
+                if (condition.linkProperty.includes('.')) {
+                    // Notation "objet.proprieteImbriquee" (ex clients.contacts) :
+                    // la valeur vit dans les items de l'ObjectProperty
+                    const [objectPropName, nestedPropName] = condition.linkProperty.split('.');
+                    const objectProp = instance.getProperty(objectPropName) as any;
+                    if (objectProp && objectProp.type === 'object' && objectProp.properties?.[nestedPropName]) {
+                        const items = await this.readObjectPropertyValue(objectProp, instance);
+                        for (const item of items) {
+                            if (item && typeof item === 'object') {
+                                await resolveLinks(item[nestedPropName]);
+                            }
+                        }
+                    }
+                } else {
+                    // Check specific property
+                    const property = instance.getProperty(condition.linkProperty);
+                    if (property && (property.type === 'file' || property.type === 'multiFile')) {
+                        await resolveLinks(await property.read(instance));
+                    }
                 }
             } else {
                 // Check all file/multifile properties
                 const allProperties = instance.getAllProperties();
-                for (const [propName, property] of Object.entries(allProperties)) {
-                    if (property.type === 'file' || property.type === 'multiFile') {
-                        propertiesToCheck[propName] = property;
-                    } else if (property.type === 'object') {
-                        // Check nested properties inside ObjectProperty
-                        const objectProp = property as any;
-                        if (objectProp.properties) {
-                            for (const [nestedPropName, nestedProperty] of Object.entries(objectProp.properties)) {
+                for (const property of Object.values(allProperties)) {
+                    const prop = property as any;
+                    if (prop.type === 'file' || prop.type === 'multiFile') {
+                        await resolveLinks(await prop.read(instance));
+                    } else if (prop.type === 'object' && prop.properties) {
+                        // Propriétés imbriquées : leurs valeurs vivent dans
+                        // les items de l'ObjectProperty, pas au top-level du
+                        // frontmatter — un nested.read(instance) renverrait
+                        // toujours undefined.
+                        const items = await this.readObjectPropertyValue(prop, instance);
+                        for (const item of items) {
+                            if (!item || typeof item !== 'object') { continue; }
+                            for (const [nestedPropName, nestedProperty] of Object.entries(prop.properties)) {
                                 const nested = nestedProperty as any;
                                 if (nested.type === 'file' || nested.type === 'multiFile') {
-                                    propertiesToCheck[`${propName}.${nestedPropName}`] = nested;
+                                    await resolveLinks(item[nestedPropName]);
                                 }
                             }
                         }
-                    }
-                }
-            }
-
-            // Resolve links from instance's properties
-            for (const [propName, property] of Object.entries(propertiesToCheck)) {
-                const propertyValue = await property.read(instance);
-                const links = Array.isArray(propertyValue) ? propertyValue : [propertyValue];
-
-                for (const link of links) {
-                    if (!link) continue;
-
-                    // Resolve link to related instance
-                    const linkedFile = await this.vault.getFromLink(link);
-                    if (linkedFile && linkedFile.getClassName() === condition.relatedClass) {
-                        linkedInstances.push(linkedFile);
                     }
                 }
             }
@@ -724,6 +748,31 @@ export class ConditionManager {
             // At least one linked instance matches conditions (default)
             return matchingInstances.length > 0;
         }
+    }
+
+    /**
+     * Lit la valeur d'une ObjectProperty comme liste d'items : tableau
+     * depuis les métadonnées, objet unique enveloppé, chaîne JSON acceptée.
+     * Retourne [] si vide ou illisible.
+     */
+    private async readObjectPropertyValue(objectProperty: any, instance: Classe): Promise<any[]> {
+        let value: any;
+        try {
+            value = await objectProperty.read(instance);
+        } catch {
+            return [];
+        }
+        if (typeof value === 'string') {
+            try {
+                value = JSON.parse(value);
+            } catch {
+                return [];
+            }
+        }
+        if (!Array.isArray(value)) {
+            value = (value && typeof value === 'object') ? [value] : [];
+        }
+        return value;
     }
 
     /**
