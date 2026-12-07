@@ -2,7 +2,7 @@ import { DynamicClassFactory } from "../Config/DynamicClassFactory";
 import { PopulateManager } from "../Config/PopulateManager";
 import { ProcessManager } from "../Config/ProcessManager";
 import { ConditionManager } from "../Config/ConditionManager";
-import { IApp, IFile } from "../interfaces/IApp";
+import { IApp, IFile, IFolder } from "../interfaces/IApp";
 import { Classe } from "./Classe";
 import { File } from "./File";
 import * as yaml from 'js-yaml';
@@ -638,10 +638,18 @@ export class Vault {
             if (watchedFiles.includes(file.name) && !file.name.endsWith(".md")) {
                 continue;
             }
-            const classe = await this.getFromFile(file);
-            if (classe) {
-                await classe.onCreate();
-                await classe.onUpdate();
+            // Un fichier en erreur (frontmatter corrompu, lien cassé...)
+            // ne doit pas avorter TOUT le refresh : les fichiers suivants
+            // et le nettoyage des dossiers vides ci-dessous ne s'exécutaient
+            // jamais dès qu'un seul fichier jetait une exception.
+            try {
+                const classe = await this.getFromFile(file);
+                if (classe) {
+                    await classe.onCreate();
+                    await classe.onUpdate();
+                }
+            } catch (error) {
+                console.error(`Error refreshing file ${file.path}:`, error);
             }
 
             // Remove the duplicates
@@ -657,18 +665,39 @@ export class Vault {
             watchedFiles.push(file.name);
         }
 
-        // Remove empty folders 
-        for (let folder of await this.app.listFolders()) {
-            if (folder.children && folder.children.length === 0) {
-                try{
-                    await this.app.delete(folder);
-                } catch (error) {
-                    console.error(`Error deleting folder ${folder.path}:`, error);
-                }
-            }
-        }
+        await this.removeEmptyFolders();
 
         this.app.sendNotice("Vault refresh");
+    }
+
+    /**
+     * Supprime les dossiers vides du vault.
+     * Les dossiers sont traités du plus profond au plus superficiel : un
+     * dossier ne devient vide qu'après la suppression de ses sous-dossiers
+     * vides — en une seule passe ordonnée, toute la chaîne est nettoyée
+     * (l'ancienne passe unique dans l'ordre parent-avant-enfant laissait
+     * les parents d'une chaîne vide derrière eux). Les enfants sont
+     * ré-vérifiés AVANT chaque suppression : le snapshot renvoyé par
+     * listFolders est périmé dès qu'un dossier de la liste est supprimé.
+     */
+    async removeEmptyFolders(): Promise<void> {
+        const folders = await this.app.listFolders();
+        folders.sort((a: IFolder, b: IFolder) => b.path.split('/').length - a.path.split('/').length);
+
+        for (const folder of folders) {
+            // Jamais la racine du vault
+            if (!folder.path || folder.path === '/') {
+                continue;
+            }
+            try {
+                const current = await this.app.getFile(folder.path);
+                if (current && 'children' in current && (!current.children || current.children.length === 0)) {
+                    await this.app.delete(current);
+                }
+            } catch (error) {
+                console.error(`Error deleting folder ${folder.path}:`, error);
+            }
+        }
     }
 
     /**
