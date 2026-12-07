@@ -281,20 +281,37 @@ export class Vault {
      * @returns Array of Classe instances of the specified class
      */
     async getClassInstances(className: string): Promise<Classe[]> {
+        // Mémoïsé par classe pour la durée du rendu courant (read scope) :
+        // une condition relatedClass évaluée sur N instances (ex: chaque
+        // Personne d'une table) rescannait sinon N fois le vault complet
+        // pour la même classe liée — principale cause de freeze des blocs
+        // crm-display.
+        const cacheKey = `getClassInstances:${className}`;
+        const cached = this.getReadScopeCache(cacheKey);
+        if (cached) {
+            return cached;
+        }
+
         const instances: Classe[] = [];
-        
+
         // List all files with a class property
         const allFiles = await this.listFiles();
-        
-        for (const file of allFiles) {
+
+        for (let i = 0; i < allFiles.length; i++) {
+            // Céder le thread régulièrement (macrotask, pas microtask) :
+            // sinon le scan synchrone de gros vaults gèle l'interface
+            if (i > 0 && i % 100 === 0) {
+                await new Promise(resolve => setTimeout(resolve, 0));
+            }
             // Get or create the Classe instance
-            const instance = await this.getFromFile(file);
-            
+            const instance = await this.getFromFile(allFiles[i]);
+
             if (instance && instance.getClassName() === className) {
                 instances.push(instance);
             }
         }
-        
+
+        this.setReadScopeCache(cacheKey, instances);
         return instances;
     }
 

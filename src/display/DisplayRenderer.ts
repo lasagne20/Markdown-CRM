@@ -815,12 +815,18 @@ export class DisplayRenderer {
         // Apply conditions if specified
         if (source.conditions && source.conditions.length > 0) {
             const validationFn = this.vault.conditionManager.createValidationFunction(source.conditions, currentInstance);
-            
+
             const filtered: Classe[] = [];
-            for (const instance of instances) {
-                const isValid = await validationFn(instance);
+            for (let i = 0; i < instances.length; i++) {
+                // Céder le thread régulièrement : une condition lourde
+                // (relatedClass) évaluée sur des centaines d'instances
+                // gelait l'interface pendant toute la passe
+                if (i > 0 && i % 20 === 0) {
+                    await new Promise(resolve => setTimeout(resolve, 0));
+                }
+                const isValid = await validationFn(instances[i]);
                 if (isValid) {
-                    filtered.push(instance);
+                    filtered.push(instances[i]);
                 }
             }
             instances = filtered;
@@ -846,10 +852,14 @@ export class DisplayRenderer {
             const validationFn = this.vault.conditionManager.createHierarchicalValidationFunction(conditionConfig, currentInstance);
             
             const filtered: Classe[] = [];
-            for (const instance of instances) {
-                const isValid = await validationFn(instance);
+            for (let i = 0; i < instances.length; i++) {
+                // Céder le thread régulièrement (cf. boucle conditions)
+                if (i > 0 && i % 20 === 0) {
+                    await new Promise(resolve => setTimeout(resolve, 0));
+                }
+                const isValid = await validationFn(instances[i]);
                 if (isValid) {
-                    filtered.push(instance);
+                    filtered.push(instances[i]);
                 }
             }
             instances = filtered;

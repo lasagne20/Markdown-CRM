@@ -2687,3 +2687,10 @@ span.flatpickr-weekday {
     border-left: 3px solid var(--text-error, #e93147);
 }
 
+/* Indicateur de chargement d'un bloc crm-display (rendu en cours) */
+.crm-dashboard-loading {
+    color: var(--text-muted);
+    font-style: italic;
+    padding: 8px 12px;
+}
+

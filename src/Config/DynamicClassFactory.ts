@@ -481,8 +481,14 @@ export class DynamicClassFactory {
 
             // Get all files in the vault
             const allFiles = await vault.app.listFiles();
-            
-            for (const file of allFiles) {
+
+            for (let i = 0; i < allFiles.length; i++) {
+                // Céder le thread régulièrement (macrotask, pas microtask) :
+                // sinon le scan synchrone de gros vaults gèle l'interface
+                if (i > 0 && i % 100 === 0) {
+                    await new Promise(resolve => setTimeout(resolve, 0));
+                }
+                const file = allFiles[i];
                 if ('extension' in file && file.extension === 'md') {
                     // Use getClassePropertyValue to handle aliases and trigger migration
                     const fileInstance = new File(vault, file as IFile);

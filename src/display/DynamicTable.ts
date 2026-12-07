@@ -312,7 +312,14 @@ export class DynamicTable {
         const filteredFiles = await this.getFilteredFiles();
 
         // Render rows
-        for (const file of filteredFiles) {
+        for (let fileIndex = 0; fileIndex < filteredFiles.length; fileIndex++) {
+            // Céder le thread régulièrement : le rendu de centaines de
+            // lignes (DOM + lectures de propriétés) gelait l'interface
+            // pendant toute la table
+            if (fileIndex > 0 && fileIndex % 25 === 0) {
+                await new Promise(resolve => setTimeout(resolve, 0));
+            }
+            const file = filteredFiles[fileIndex];
             const row = document.createElement('tr');
             
             if (this.config.columns) {
