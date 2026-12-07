@@ -767,10 +767,19 @@ If your plugin does not need CSS, delete this file.
     display: none;
 }
 
+/* Chips inline MultiFile/MultiMedia : la base .field-link est un flex
+   centré (justify-content: center) sans overflow — un nom plus long que
+   la largeur débordait symétriquement et montrait le MILIEU du nom.
+   display: block + ellipsis pour tronquer à la fin, début du nom visible. */
 .metadata-multiFiles-property-inline .field-link {
+    display: block;
     font-weight: 500;
     color: var(--text-normal);
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 300px;
+    text-align: left;
 }
 
 .metadata-multiFiles-row-inline .icon-container {
