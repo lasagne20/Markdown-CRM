@@ -740,7 +740,45 @@ export class Classe {
                 if (folder && 'children' in folder) {
                     // Use the adapter's move method to move the entire folder
                     try {
-                        await this.vault.app.move(folder, newFolderPath);
+                        // Si la destination existe déjà (reliquat d'un ancien
+                        // rangement : dossier resté après un déplacement ou une
+                        // suppression de fichier), le renommage échoue —
+                        // Obsidian refuse d'écraser un chemin existant — et le
+                        // "Rafraichir l'objet" ne faisait RIEN, erreur avalée.
+                        // On fusionne à la place :
+                        // - destination vide : on la supprime, le dossier est
+                        //   renommé à sa place ;
+                        // - destination non vide : on déplace chaque enfant
+                        //   direct dedans, puis on supprime le dossier source
+                        //   s'il est vide.
+                        const existing = await this.vault.app.getFile(newFolderPath);
+                        if (existing && 'children' in existing) {
+                            if (!existing.children || existing.children.length === 0) {
+                                await this.vault.app.delete(existing);
+                                await this.vault.app.move(folder, newFolderPath);
+                            } else {
+                                for (const child of (folder as IFolder).children || []) {
+                                    const childPath = child.path;
+                                    const childName = childPath.substring(childPath.lastIndexOf('/') + 1);
+                                    try {
+                                        await this.vault.app.move(child, `${newFolderPath}/${childName}`);
+                                    } catch (childMoveError) {
+                                        console.error(`Error moving ${childPath} into existing folder ${newFolderPath}:`, childMoveError);
+                                    }
+                                }
+                                // Supprimer le dossier source s'il est maintenant vide
+                                const sourceAfter = await this.vault.app.getFile(sourceFolderPath);
+                                if (sourceAfter && 'children' in sourceAfter && (!sourceAfter.children || sourceAfter.children.length === 0)) {
+                                    try {
+                                        await this.vault.app.delete(sourceAfter);
+                                    } catch (deleteError) {
+                                        console.error(`Error deleting empty source folder ${sourceFolderPath}:`, deleteError);
+                                    }
+                                }
+                            }
+                        } else {
+                            await this.vault.app.move(folder, newFolderPath);
+                        }
                     } catch (error) {
                         console.error(`Error moving folder: ${error}`);
                     }
