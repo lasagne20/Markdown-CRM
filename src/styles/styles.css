@@ -2678,3 +2678,12 @@ span.flatpickr-weekday {
     white-space: nowrap;
     text-align: left;
 }
+
+/* Erreur dans un bloc crm-display (YAML invalide, items manquants) */
+.crm-dashboard-error {
+    color: var(--text-error, #e93147);
+    font-style: italic;
+    padding: 8px 12px;
+    border-left: 3px solid var(--text-error, #e93147);
+}
+

@@ -7,3 +7,4 @@ export { EmailThreadParser, parseEmailDate } from './utils/Email/EmailThreadPars
 export type { ParsedEmail } from './utils/Email/EmailThreadParser';
 export { EmailIngestionService } from './utils/Email/EmailIngestion';
 export type { IngestOptions, IngestResult } from './utils/Email/EmailIngestion';
+export { DashboardRenderer } from './display/DashboardRenderer';
