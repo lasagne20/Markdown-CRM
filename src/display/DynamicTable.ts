@@ -362,15 +362,25 @@ export class DynamicTable {
                         link.title = fileName;
                         link.href = '#';
                         link.className = 'file-link';
-                        link.onclick = async (e) => {
+                        // Nouvel onglet : clic molette (auxclick, button 1)
+                        // ou Ctrl/Cmd+clic. Le clic molette ne déclenche pas
+                        // "click" mais "auxclick".
+                        const openFile = async (e: MouseEvent) => {
                             e.preventDefault();
-                            
+                            const newTab = e.button === 1 || e.ctrlKey || e.metaKey;
+
                             // Use the same navigation method as FileProperty
                             const path = file.getPath();
                             if (path && this.vault?.app?.open) {
-                                await this.vault.app.open(path);
+                                await this.vault.app.open(path, newTab);
                             }
                         };
+                        link.onclick = openFile;
+                        link.addEventListener('auxclick', async (e) => {
+                            if ((e as MouseEvent).button === 1) {
+                                await openFile(e as MouseEvent);
+                            }
+                        });
                         
                         // Même structure que les cellules de propriété
                         // (metadata-field > metadata-content-line >
@@ -1066,9 +1076,12 @@ export class DynamicTable {
             link.href = '#';
             link.className = 'file-link';
             link.textContent = name;
-            link.onclick = async (event: MouseEvent) => {
+            // Nouvel onglet : clic molette (auxclick, button 1) ou
+            // Ctrl/Cmd+clic. Le clic molette ne déclenche pas "click" mais
+            // "auxclick" : sans ce second listener, un clic molette sur le
+            // href "#" ouvrait un onglet vide.
+            const openLink = async (event: MouseEvent) => {
                 event.preventDefault();
-                // Nouvel onglet : clic molette ou Ctrl/Cmd+clic
                 const newTab = event.button === 1 || event.ctrlKey || event.metaKey;
                 try {
                     // getFromLink attend le format wiki-link [[Nom]] : sans
@@ -1083,6 +1096,12 @@ export class DynamicTable {
                     console.error(`Table CRM : impossible d'ouvrir le lien [[${name}]]`, error);
                 }
             };
+            link.onclick = openLink;
+            link.addEventListener('auxclick', async (event) => {
+                if ((event as MouseEvent).button === 1) {
+                    await openLink(event as MouseEvent);
+                }
+            });
             container.appendChild(link);
         }
         if (lastIndex < text.length) {

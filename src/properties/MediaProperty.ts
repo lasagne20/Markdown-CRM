@@ -301,7 +301,13 @@ export class MediaProperty extends FileProperty{
       // CSS) - ne jamais couper le texte lui-même.
       link.textContent = currentField || "";
       link.setAttribute("full-text", currentField || "");
+      // Nouvel onglet : clic molette (auxclick, button 1) ou Ctrl/Cmd+clic
       link.addEventListener("click", async (event) => await this.modifyField(event));
+      link.addEventListener("auxclick", async (event) => {
+        if ((event as MouseEvent).button === 1) {
+          await this.modifyField(event);
+        }
+      });
       link.classList.add("field-link");
       // La base .field-link est un flex centré : un nom plus long que la
       // largeur déborde symétriquement (on voit le MILIEU du nom, pas le
@@ -332,8 +338,11 @@ export class MediaProperty extends FileProperty{
       
       const file = await this.vault.app.getFile(currentField);
       if (file) {
-
-          await this.vault.app.open(file.path);
+          // Nouvel onglet : clic molette (auxclick, button 1) ou Ctrl/Cmd+clic
+          const newTab = (event as MouseEvent).button === 1
+            || (event as MouseEvent).ctrlKey
+            || (event as MouseEvent).metaKey;
+          await this.vault.app.open(file.path, newTab);
       } else {
         this.vault.app.sendNotice(`Le fichier ${currentField} n'existe pas`)
       }

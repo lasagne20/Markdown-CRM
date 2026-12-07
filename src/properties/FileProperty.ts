@@ -247,6 +247,32 @@ export class FileProperty extends LinkProperty{
         link.style.display = ""
         fieldContainer.appendChild(link);
 
+        // Ouvrir dans un nouvel onglet : clic molette (auxclick, button 1)
+        // ou Ctrl/Cmd+clic. Le clic gauche simple reste géré par le href
+        // obsidian:// natif (on ne fait rien pour ne pas y toucher).
+        const openInNewTab = async () => {
+            const classe = await this.vault.getFromLink(value);
+            const path = classe?.getPath?.();
+            if (path) {
+                await this.vault.app.open(path, true);
+            } else {
+                this.vault.app.sendNotice?.(`Fichier introuvable : ${currentField}`);
+            }
+        };
+        link.addEventListener("click", (event) => {
+            const mouseEvent = event as MouseEvent;
+            if (mouseEvent.ctrlKey || mouseEvent.metaKey) {
+                event.preventDefault();
+                openInNewTab();
+            }
+        });
+        link.addEventListener("auxclick", (event) => {
+            if ((event as MouseEvent).button === 1) {
+                event.preventDefault();
+                openInNewTab();
+            }
+        });
+
         return fieldContainer;
     }
 
