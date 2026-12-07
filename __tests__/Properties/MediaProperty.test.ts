@@ -858,7 +858,10 @@ describe('MediaProperty', () => {
             
             expect(link.href).toBe('http://localhost/#');
             expect(link.classList.contains('field-link')).toBe(true);
-            expect(link.style.display).toBe('');
+            // display:block : la base .field-link est un flex centré qui
+            // coupe le début du nom (ellipsis inopérante sur flex container)
+            expect(link.style.display).toBe('block');
+            expect(link.style.textAlign).toBe('left');
         });
     });
 
@@ -893,7 +896,7 @@ describe('MediaProperty', () => {
             
             // Test link properties
             expect(link.href).toBe('http://localhost/#');
-            expect(link.style.display).toBe('');
+            expect(link.style.display).toBe('block');
         });
 
         it('should return early when no current field', () => {

@@ -303,7 +303,13 @@ export class MediaProperty extends FileProperty{
       link.setAttribute("full-text", currentField || "");
       link.addEventListener("click", async (event) => await this.modifyField(event));
       link.classList.add("field-link");
-      link.style.display = "";
+      // La base .field-link est un flex centré : un nom plus long que la
+      // largeur déborde symétriquement (on voit le MILIEU du nom, pas le
+      // début avec le numéro du devis) et l'ellipsis ne s'applique pas aux
+      // flex containers. display:block + text-align:left ancre le texte à
+      // gauche : la troncature coupe la fin, le début reste visible.
+      link.style.display = "block";
+      link.style.textAlign = "left";
       link.style.whiteSpace = "nowrap";
       link.style.overflow = "hidden";
       link.style.textOverflow = "ellipsis";
