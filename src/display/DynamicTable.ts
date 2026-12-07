@@ -372,9 +372,30 @@ export class DynamicTable {
                             }
                         };
                         
-                        td.appendChild(link);
+                        // Même structure que les cellules de propriété
+                        // (metadata-field > metadata-content-line >
+                        // icon-container + contenu) : sans l'icône de classe,
+                        // le nom commence à la marge du td et paraît
+                        // désaligné par rapport aux autres colonnes, qui
+                        // affichent toutes une icône devant le contenu.
+                        const cellField = document.createElement('div');
+                        cellField.classList.add('metadata-field');
+                        const contentLine = document.createElement('div');
+                        contentLine.classList.add('metadata-content-line');
+                        const iconContainer = document.createElement('div');
+                        iconContainer.classList.add('icon-container');
+                        const iconEl = document.createElement('div');
+                        try {
+                            this.vault?.app?.setIcon?.(iconEl, (file as any).icon || 'document');
+                        } catch {
+                            // Icône optionnelle : sans elle le nom reste affiché
+                        }
+                        iconContainer.appendChild(iconEl);
+                        contentLine.appendChild(iconContainer);
+                        contentLine.appendChild(link);
+                        cellField.appendChild(contentLine);
+                        td.appendChild(cellField);
                     } else {
-                        // Check if this is an array index pattern (e.g., animations[0].date)
                         const arrayIndexPattern = /^(\w+)\[(\d+)\]\.(\w+)$/;
                         const arrayIndexMatch = propName.match(arrayIndexPattern);
                         
