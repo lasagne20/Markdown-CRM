@@ -5,6 +5,7 @@ import { ConditionManager } from "../Config/ConditionManager";
 import { IApp, IFile, IFolder } from "../interfaces/IApp";
 import { Classe } from "./Classe";
 import { File } from "./File";
+import { sanitizeFrontmatterValue } from "../utils/FrontmatterSanitizer";
 import * as yaml from 'js-yaml';
 
 export interface Settings {
@@ -492,6 +493,12 @@ export class Vault {
         if (args.properties) {
             populatedValues = { ...populatedValues, ...args.properties };
         }
+
+        // Normalize \r and control characters: Obsidian's YAML serializer
+        // (processFrontMatter) doesn't escape \r, so a CR kept in a stored
+        // value would produce invalid YAML (quote split across two lines,
+        // unreadable frontmatter) on the next frontmatter rewrite.
+        populatedValues = sanitizeFrontmatterValue(populatedValues);
         
         if (!name) {
             let classe = await this.app.selectFile(this, [classeType.name], {hint:"Entrer un nom pour ce fichier", classeArgs: args});
