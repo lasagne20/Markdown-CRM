@@ -351,6 +351,8 @@ export class DynamicTable {
                         // Create a clickable link to the file
                         const link = document.createElement('a');
                         link.textContent = fileName;
+                        // Nom complet au survol : la cellule tronque le nom avec "…"
+                        link.title = fileName;
                         link.href = '#';
                         link.className = 'file-link';
                         link.onclick = async (e) => {

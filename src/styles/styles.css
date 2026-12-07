@@ -2621,3 +2621,43 @@ span.flatpickr-weekday {
 .crm-circle-legend-value {
   color: var(--text-muted);
 }
+
+/* ===== Liens fichier dans les cellules de tableaux : troncature à la fin =====
+   Avant : le lien nowrap centré (flex justify-content: center +
+   field-container non réductible) débordait symétriquement de la cellule
+   étroite — on voyait le MILIEU du nom de fichier. Les liens sont
+   maintenant limités à la largeur de la cellule et coupés à la fin par
+   "…" : le DÉBUT du nom reste visible (nom complet au survol : title). */
+
+.data-table td .metadata-content-line,
+.metadata-object-table td .metadata-content-line {
+    min-width: 0;
+}
+
+.data-table td .field-container,
+.metadata-object-table td .field-container {
+    flex: 0 1 auto; /* autorise la réduction (avant : 0 0 auto) */
+    min-width: 0;
+    max-width: 100%;
+}
+
+.data-table td .field-link,
+.metadata-object-table td .field-link {
+    display: block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-align: left; /* ancre la troncature à la fin : ellipsis si texte aligné au centre */
+    justify-content: flex-start;
+}
+
+/* Colonne _fileName des DynamicTable (lien <a> direct dans le td) */
+.data-table td a.file-link {
+    display: block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-align: left;
+}

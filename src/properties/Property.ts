@@ -357,7 +357,11 @@ export class Property {
      */
     createFieldLink(value: string) {
         const link = document.createElement("div");
-        link.textContent = this.getPretty(value) || "";
+        const pretty = this.getPretty(value) || "";
+        link.textContent = pretty;
+        // Nom complet au survol : dans les cellules de tableaux le lien est
+        // tronqué avec "…" (le début du nom reste visible)
+        link.title = pretty;
         link.classList.add("field-link");
         link.style.cursor = this.static ? "default" : "text";
         if (!this.static) {
