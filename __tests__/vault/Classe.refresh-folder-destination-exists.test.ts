@@ -3,6 +3,7 @@ import { Classe } from '../../src/vault/Classe';
 import { File } from '../../src/vault/File';
 import { IApp, IFile, IFolder } from '../../src/interfaces/IApp';
 import { FileProperty } from '../../src/properties/FileProperty';
+import { ObjectProperty } from '../../src/properties/ObjectProperty';
 
 /**
  * Reproduit le bug du "Rafraichir l'objet" sur un fichier mal placé :
@@ -242,5 +243,136 @@ describe('Classe - Rafraichir un objet dont le dossier destination existe déjà
         expect(files.has('France/AURA/42 - Loire/Instits/Acme/Acme.md')).toBe(true);
         expect(files.has('France/AURA/42 - Loire/Instits/Acme/Pers/Bob.md')).toBe(true);
         expect(files.has('Lieus/Acme/Acme.md')).toBe(false);
+    });
+
+    /**
+     * Variante "racine du vault" : le dossier dédié mal placé se trouve
+     * directement à la racine (ex: "SIEL territoire energie Loire/"), pas
+     * dans un sous-dossier. La destination existe déjà (vide).
+     */
+    async function setupRootScenario(): Promise<Classe> {
+        const parentFile = makeFile('France/AURA/42 - Loire/42 - Loire.md');
+        files.set(parentFile.path, parentFile);
+        folders.set('France/AURA/42 - Loire', makeFolder('France/AURA/42 - Loire'));
+        metadata.set(parentFile.path, { Classe: 'Test' });
+
+        const childFile = makeFile('Acme/Acme.md');
+        files.set(childFile.path, childFile);
+        folders.set('Acme', makeFolder('Acme'));
+        metadata.set(childFile.path, {
+            parent: '[[France/AURA/42 - Loire/42 - Loire.md|42 - Loire]]',
+            Classe: 'Test'
+        });
+
+        const grandchildFile = makeFile('Acme/Pers/Bob.md');
+        files.set(grandchildFile.path, grandchildFile);
+        folders.set('Acme/Pers', makeFolder('Acme/Pers'));
+        metadata.set(grandchildFile.path, { Classe: 'Test' });
+
+        // Destination déjà existante (reliquat vide)
+        folders.set('France/AURA/42 - Loire/Instits', makeFolder('France/AURA/42 - Loire/Instits'));
+        folders.set('France/AURA/42 - Loire/Instits/Acme', makeFolder('France/AURA/42 - Loire/Instits/Acme'));
+
+        const childClasse = new TestClasse(vault);
+        const parentProp = new FileProperty('parent', vault, ['TestClasse'], {});
+        childClasse.addProperty(parentProp);
+        childClasse.setFile(new File(vault, childFile));
+        jest.spyOn(parentProp, 'getParentFile').mockResolvedValue(new File(vault, parentFile));
+        jest.spyOn(vault, 'createClasse').mockResolvedValue(childClasse);
+
+        return childClasse;
+    }
+
+    test("le refresh range un dossier dédié à la racine du vault quand la destination existe déjà (vide)", async () => {
+        const childClasse = await setupRootScenario();
+
+        await childClasse.update();
+
+        expect(files.has('France/AURA/42 - Loire/Instits/Acme/Acme.md')).toBe(true);
+        expect(files.has('France/AURA/42 - Loire/Instits/Acme/Pers/Bob.md')).toBe(true);
+        expect(files.has('Acme/Acme.md')).toBe(false);
+    });
+
+    /**
+     * Cas Action : fichier à la racine SANS dossier dédié, le parent est
+     * une ObjectProperty (clients) pointant vers le premier sous-champ
+     * fichier (client). Le refresh doit déplacer le fichier dans le
+     * sous-dossier configuré du parent.
+     */
+    test("le refresh range un fichier à la racine via un parent ObjectProperty (cas Action/clients)", async () => {
+        // Client (institution GEG) dans son dossier dédié (nom du dossier = nom du fichier)
+        const clientFile = makeFile('France/Instits/GEG/GEG.md');
+        files.set(clientFile.path, clientFile);
+        folders.set('France/Instits/GEG', makeFolder('France/Instits/GEG'));
+        metadata.set(clientFile.path, { Classe: 'Test' });
+
+        // Action à la racine, clients = [{ client: "[[...]]" }]
+        const actionFile = makeFile('Action GEG 74 été 2026.md');
+        files.set(actionFile.path, actionFile);
+        metadata.set(actionFile.path, {
+            Classe: 'Test',
+            clients: [{ client: '[[France/Instits/GEG/GEG.md|GEG]]', contacts: [] }]
+        });
+
+        class TestAction extends Classe {
+            static override parentPropertyName = 'clients';
+            static override parentFolderName = 'Actions';
+            static override create(vault: Vault): TestAction { return new TestAction(vault); }
+        }
+
+        const actionClasse = new TestAction(vault);
+        const clientProp = new FileProperty('client', vault, ['TestClasse'], {});
+        const clientsProp = new ObjectProperty('clients', vault, { client: clientProp }, {});
+        actionClasse.addProperty(clientsProp);
+        actionClasse.setFile(new File(vault, actionFile));
+        // Le client (GEG) est résolu via getFromLink → createClasse : il faut
+        // renvoyer une instance dont getFile() pointe vers GEG, pas l'action
+        const clientClasse = new TestClasse(vault);
+        clientClasse.setFile(new File(vault, clientFile));
+        jest.spyOn(vault, 'createClasse').mockImplementation(async (fileArg: any) => {
+            return fileArg.path === actionFile.path ? actionClasse : clientClasse;
+        });
+
+        await actionClasse.update();
+
+        expect(files.has('France/Instits/GEG/Actions/Action GEG 74 été 2026.md')).toBe(true);
+        expect(files.has('Action GEG 74 été 2026.md')).toBe(false);
+    });
+
+    /**
+     * Cas Action GEG 74 réel : le fichier n'a PAS de clients → aucun parent
+     * résolu → le refresh ne peut pas le ranger (il reste à la racine) et
+     * hasUnresolvedParent() doit le signaler (notice honnête du plugin).
+     */
+    test("un fichier sans parent résolu n'est pas rangé et signale hasUnresolvedParent", async () => {
+        const actionFile = makeFile('Action GEG 74 été 2026.md');
+        files.set(actionFile.path, actionFile);
+        metadata.set(actionFile.path, { Classe: 'Test' }); // pas de clients
+
+        class TestAction extends Classe {
+            static override parentPropertyName = 'clients';
+            static override parentFolderName = 'Actions';
+            static override create(vault: Vault): TestAction { return new TestAction(vault); }
+        }
+
+        const actionClasse = new TestAction(vault);
+        const clientProp = new FileProperty('client', vault, ['TestClasse'], {});
+        const clientsProp = new ObjectProperty('clients', vault, { client: clientProp }, {});
+        actionClasse.addProperty(clientsProp);
+        actionClasse.setFile(new File(vault, actionFile));
+        jest.spyOn(vault, 'createClasse').mockResolvedValue(actionClasse);
+
+        await actionClasse.update();
+
+        // Pas de parent : le fichier ne bouge pas
+        expect(files.has('Action GEG 74 été 2026.md')).toBe(true);
+
+        // ... et la classe expose l'impossibilité de le ranger
+        expect(await (actionClasse as any).hasUnresolvedParent()).toBe(true);
+
+        // Une classe sans parent configuré ne signale rien
+        const orphansClasse = new TestClasse(vault);
+        orphansClasse.setFile(new File(vault, actionFile));
+        expect(await (orphansClasse as any).hasUnresolvedParent()).toBe(false);
     });
 });

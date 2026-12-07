@@ -364,6 +364,22 @@ export class Classe {
     }
 
     /**
+     * Le fichier ne peut pas être rangé par update/updateParentFolder : la
+     * classe a une propriété parent configurée mais aucune ne résout vers
+     * un fichier existant (ex: Action sans client). Utilisé par le plugin
+     * pour distinguer "bien rangé / rien à faire" de "impossible à ranger"
+     * dans la notice du "Rafraichir l'objet".
+     */
+    async hasUnresolvedParent(): Promise<boolean> {
+        const parentProperty = await this.getParentProperty();
+        if (!parentProperty) {
+            return false; // pas de parent configuré : rien à signaler
+        }
+        const parentFile = await this.getParentFile();
+        return !parentFile;
+    }
+
+    /**
      * Get the parent Classe instance of this instance
      * Returns the parent as a Classe instance, or undefined if no parent exists
      */
