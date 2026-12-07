@@ -573,6 +573,14 @@ If your plugin does not need CSS, delete this file.
     transition: background-color 0.2s, transform 0.1s;
 }
 
+/* Valeur stockée absente des options configurées (option fantôme) :
+   affichée en italique/gris pour signaler qu'elle n'est pas dans la liste. */
+.select-dropdown-option.select-unknown-value {
+    font-style: italic;
+    color: var(--text-muted);
+}
+
+
 .select.select-dropdown-option option:hover {
     /* TODO */
     background-color: red;

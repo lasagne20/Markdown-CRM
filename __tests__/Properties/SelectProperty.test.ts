@@ -193,7 +193,9 @@ describe('SelectProperty', () => {
             const updateFn = jest.fn();
             const selectElement = emptyProperty.createSelectWidget('any-value', updateFn);
             
-            expect(selectElement.options.length).toBe(0);
+            // La valeur inconnue est affichée comme option fantôme
+            expect(selectElement.options.length).toBe(1);
+            expect(selectElement.value).toBe('any-value');
             expect(selectElement.style.backgroundColor).toBe(''); // No color set
             expect(updateFn).not.toHaveBeenCalled();
         });
@@ -396,8 +398,10 @@ describe('SelectProperty', () => {
             expect(selectElement.style.backgroundColor).toBe(''); // No color set for non-matching value
             expect(updateFn).not.toHaveBeenCalled(); // No update called for non-matching value
             
-            // But the select element should still contain all options
-            expect(selectElement.options.length).toBe(4);
+            // All options + the ghost option showing the raw stored value
+            expect(selectElement.options.length).toBe(5);
+            expect(selectElement.value).toBe('TODO');
+            expect(selectElement.selectedOptions[0]?.classList.contains('select-unknown-value')).toBe(true);
         });
 
         it('should handle null/undefined values in widget creation', () => {

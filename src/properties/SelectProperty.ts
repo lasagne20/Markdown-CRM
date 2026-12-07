@@ -143,6 +143,21 @@ export class SelectProperty extends Property {
             selectElement.appendChild(optionElement);
         });
 
+        // Valeur stockée absente des options configurées (ex: "Région" alors
+        // que l'option est "Region") : afficher la valeur brute au lieu de
+        // retomber sur la première option, sinon l'utilisateur croit lire
+        // la vraie valeur ("Commune") et peut l'écraser sans le savoir.
+        if (value && !this.options.some(option => option.name === value)) {
+            const ghostOption = document.createElement("option");
+            ghostOption.classList.add("select-dropdown-option", "select-unknown-value");
+            ghostOption.value = value;
+            ghostOption.textContent = value;
+            selectElement.insertBefore(ghostOption, selectElement.firstChild);
+            // selected APRÈS insertion : jsdom/navigateurs réinitialisent la
+            // sélection à l'insertion d'une option (selon l'attribut selected,
+            // pas la propriété posée hors de l'arbre).
+            ghostOption.selected = true;
+        }
 
         // Gérer le changement de valeur
         selectElement.onchange = async (event) => {
