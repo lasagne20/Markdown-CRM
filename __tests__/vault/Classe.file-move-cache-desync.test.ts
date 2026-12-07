@@ -178,6 +178,7 @@ describe('Gel des properties après déplacement de fichier (cache désynchronis
             // handleExternalRename
             listFilesSnapshot: null,
             linkResolutionSnapshot: new Map(),
+            readScopeCache: new Map(),
         } as any;
     });
 

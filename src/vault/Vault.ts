@@ -103,6 +103,7 @@ export class Vault {
         // The move invalidates any read-scope snapshot
         this.listFilesSnapshot = null;
         this.linkResolutionSnapshot.clear();
+        this.readScopeCache.clear();
     }
 
     /**
@@ -117,6 +118,64 @@ export class Vault {
     private readScopeDepth = 0;
     private listFilesSnapshot: Promise<IFile[]> | null = null;
     private linkResolutionSnapshot = new Map<string, Classe | null>();
+    // Cache générique borné au rendu : findChildren (~10 items smartFilter
+    // children par page), formules write=false, etc. Même cycle de vie que
+    // les snapshots ci-dessus.
+    private readScopeCache = new Map<string, any>();
+    // Noms des propriétés de type fichier par nom de classe : la sonde
+    // findChildren n'instancie plus une classe par fichier du vault (donnée
+    // par classe, invariable pendant la session).
+    private fileTypePropertyNames = new Map<string, string[]>();
+
+    /**
+     * Valeur cachée pour la durée du rendu courant (read scope). Renvoie
+     * undefined hors read scope ou pour une clé non calculée.
+     */
+    getReadScopeCache(key: string): any | undefined {
+        if (this.readScopeDepth <= 0) {
+            return undefined;
+        }
+        return this.readScopeCache.get(key);
+    }
+
+    setReadScopeCache(key: string, value: any): void {
+        if (this.readScopeDepth > 0) {
+            this.readScopeCache.set(key, value);
+        }
+    }
+
+    /**
+     * Noms des propriétés de type fichier de la classe du fichier donné,
+     * mémoïsés par nom de classe (le premier fichier de chaque classe paie
+     * l'instanciation, les suivants utilisent le cache).
+     */
+    async getFileTypePropertyNames(file: IFile): Promise<string[]> {
+        const fileInstance = file instanceof File ? file : new File(this, file);
+        let className: string | undefined;
+        try {
+            className = await fileInstance.getClassePropertyValue();
+        } catch {
+            return [];
+        }
+        if (!className) {
+            return [];
+        }
+        const cached = this.fileTypePropertyNames.get(className);
+        if (cached) {
+            return cached;
+        }
+        let names: string[] = [];
+        try {
+            const classe = await this.createClasse(file, false);
+            names = (classe?.getProperties() || [])
+                .filter((property) => property.type === "file")
+                .map((property) => property.name);
+        } catch {
+            names = [];
+        }
+        this.fileTypePropertyNames.set(className, names);
+        return names;
+    }
 
     beginReadScope(): void {
         this.readScopeDepth++;
@@ -127,6 +186,7 @@ export class Vault {
         if (this.readScopeDepth === 0) {
             this.listFilesSnapshot = null;
             this.linkResolutionSnapshot.clear();
+            this.readScopeCache.clear();
         }
     }
 
@@ -335,7 +395,7 @@ export class Vault {
             return f.path.trim() === path.trim()
         });
         if (directfile) {
-            if (directfile.path in Object.keys(this.files)) {
+            if (directfile.path in this.files) {
                 return this.files[directfile.path];
             }
             return await this.createClasse(directfile, false);
@@ -393,7 +453,7 @@ export class Vault {
                 }
             }
 
-            if (file.path in Object.keys(this.files)) {
+            if (file.path in this.files) {
                 return this.files[file.path];
             }
             // Résolution d'un lien existant : pas une création, pas de processes onCreate

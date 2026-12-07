@@ -52,6 +52,17 @@ export class FormulaProperty extends LinkProperty {
     }
 
     override async read(classe: Classe) : Promise<any> {
+        // Cache borné au rendu : une page évalue la même formule plusieurs
+        // fois (re-rendus partiels). Seules les formules write=false sont
+        // cachées — une formule write=true suit les changements en continu.
+        const formulaCacheKey = `formula:${classe.getPath?.() ?? ''}:${this.name}`;
+        if (!this.write) {
+            const cached = this.vault.getReadScopeCache?.(formulaCacheKey);
+            if (cached !== undefined) {
+                return cached;
+            }
+        }
+
         // Get all properties from the classe
         const allFileProperties = classe.getAllProperties() || {};
         // Convert properties to their actual values
@@ -96,6 +107,9 @@ export class FormulaProperty extends LinkProperty {
             const vault = classe.getVault();
             const formulaFunction = new Function("vault", "file", formulaContent);
             let value = formulaFunction(vault, classe);
+            if (!this.write) {
+                this.vault.setReadScopeCache?.(formulaCacheKey, value);
+            }
             if (this.write) {
                 let currentValue = await classe.getPropertyValue(this.name);
                 if (currentValue !== value){

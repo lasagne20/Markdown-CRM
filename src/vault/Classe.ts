@@ -411,6 +411,15 @@ export class Classe {
             return [];
         }
 
+        // Une page contient ~10 items smartFilter children qui appellent
+        // findChildren sur la même instance à chaque rendu : mémo borné au
+        // read scope (invalidé au rendu suivant ou lors d'un déplacement).
+        const childrenCacheKey = `findChildren:${this.file.getPath()}`;
+        const cachedChildren = this.vault.getReadScopeCache?.(childrenCacheKey);
+        if (cachedChildren) {
+            return cachedChildren;
+        }
+
         const children: Classe[] = [];
         
         // Filesystem scan for fresh data
@@ -448,28 +457,36 @@ export class Classe {
             } else {
                 // Check if file has a parent property pointing to this file
                 try {
-                    const childClasse = await this.vault.createClasse(file, false);
-                    if (childClasse) {
-                        const metadata = await this.vault.app.getMetadata(file);
-                        const childProperties = childClasse.getProperties();
-                        
-                        for (const property of childProperties) {
-                            if (property.type !== 'file') continue;
-                            
-                            const propValue = metadata?.[property.name];
-                            if (!propValue || typeof propValue !== 'string') continue;
-                            
-                            const linkMatch = propValue.match(/\[\[([^\]|]+)/);
-                            if (linkMatch?.[1]) {
-                                const parentLink = linkMatch[1].trim().replace('.md', '');
-                                const parentBaseName = parentLink.includes('/') 
-                                    ? parentLink.split('/').pop()?.replace('.md', '') || ''
-                                    : parentLink;
-                                
-                                if (parentBaseName === thisFileBaseName) {
-                                    isChild = true;
-                                    break;
-                                }
+                    const metadata = await this.vault.app.getMetadata(file);
+                    // Perf : les noms des propriétés de type fichier sont une
+                    // donnée PAR CLASSE — Vault.getFileTypePropertyNames les
+                    // mémoïse. Plus d'instanciation d'une classe par fichier
+                    // du vault pour sonder les liens parent.
+                    let filePropNames: string[] | undefined;
+                    if (typeof (this.vault as any).getFileTypePropertyNames === 'function') {
+                        filePropNames = await this.vault.getFileTypePropertyNames(file);
+                    } else {
+                        // Vault partiellement mocké (tests) : ancien chemin
+                        const childClasse = await this.vault.createClasse(file, false);
+                        filePropNames = (childClasse?.getProperties() || [])
+                            .filter((property: any) => property.type === 'file')
+                            .map((property: any) => property.name);
+                    }
+
+                    for (const propName of filePropNames) {
+                        const propValue = metadata?.[propName];
+                        if (!propValue || typeof propValue !== 'string') continue;
+
+                        const linkMatch = propValue.match(/\[\[([^\]|]+)/);
+                        if (linkMatch?.[1]) {
+                            const parentLink = linkMatch[1].trim().replace('.md', '');
+                            const parentBaseName = parentLink.includes('/')
+                                ? parentLink.split('/').pop()?.replace('.md', '') || ''
+                                : parentLink;
+
+                            if (parentBaseName === thisFileBaseName) {
+                                isChild = true;
+                                break;
                             }
                         }
                     }
@@ -492,11 +509,9 @@ export class Classe {
             }
         }
         
+        this.vault.setReadScopeCache?.(childrenCacheKey, children);
         return children;
-    }
-
-
-        
+    }    
     /**
      * Helper method to recursively process children array without infinite loops
      */
