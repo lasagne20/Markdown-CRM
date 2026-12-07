@@ -51,7 +51,7 @@ describe('DynamicTable - liens de fichiers dans les chemins pointés (clients.cl
     beforeEach(() => {
         jest.clearAllMocks();
         mockVault.getFromLink.mockImplementation(async (name: string) => ({
-            getPath: () => `Institutions/${name}.md`
+            getPath: () => `Institutions/${name.replace(/^\[\[|\]\]$/g, '')}.md`
         }));
     });
 
@@ -87,7 +87,9 @@ describe('DynamicTable - liens de fichiers dans les chemins pointés (clients.cl
 
         // getFromLink et app.open sont asynchrones dans le handler
         await new Promise(resolve => setTimeout(resolve, 0));
-        expect(mockVault.getFromLink).toHaveBeenCalledWith('Lycée de Vizille');
+        // getFromLink exige le format wiki-link [[Nom]] : sans les
+        // crochets, readLinkFile ne matche pas et échoue
+        expect(mockVault.getFromLink).toHaveBeenCalledWith('[[Lycée de Vizille]]');
         expect(mockVault.app.open).toHaveBeenCalledWith('Institutions/Lycée de Vizille.md', false);
     });
 

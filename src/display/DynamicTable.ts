@@ -1050,7 +1050,10 @@ export class DynamicTable {
                 // Nouvel onglet : clic molette ou Ctrl/Cmd+clic
                 const newTab = event.button === 1 || event.ctrlKey || event.metaKey;
                 try {
-                    const classe = await this.vault.getFromLink(name);
+                    // getFromLink attend le format wiki-link [[Nom]] : sans
+                    // les crochets, readLinkFile ne matche pas et la
+                    // résolution échoue ("Fichier non trouvé").
+                    const classe = await this.vault.getFromLink(`[[${name}]]`);
                     const path = classe?.getPath?.();
                     if (path) {
                         await this.vault.app.open(path, newTab);
