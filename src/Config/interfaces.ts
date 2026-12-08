@@ -208,17 +208,30 @@ export interface MaxCalculationConfig {
     propertyName?: string; // Property to calculate on
 }
 
-// Timeline display item: ObjectProperty entries merged chronologically
-// with derived instances (ex: suivie + actions réalisées d'une institution)
+// Timeline display item: journal d'une ObjectProperty fusionné
+// chronologiquement avec d'autres sources (entrées d'ObjectProperty
+// d'autres fiches, éditables avec write-back, ou fiches dérivées en
+// lecture seule - ex: suivie + suivis des personnes + actions)
 export interface TimelineDisplayItem extends BaseDisplayItem {
     type: 'timeline';
     title?: string;
     className?: string;
-    // ObjectProperty dont les entries forment le journal manuel
+    // ObjectProperty du fichier courant : le journal manuel, toujours éditable
     property: string;
+    // Libellé de la colonne _source pour les lignes locales
+    label?: string;
     // Sens du tri chronologique (desc = plus récent en premier, défaut)
     sort?: 'asc' | 'desc';
-    // Instances dérivées fusionnées dans la timeline
+    // Sous-propriété portant la chronologie (défaut : "date")
+    sortProperty?: string;
+    // Colonnes affichées (défaut : toutes les sous-propriétés du journal) ;
+    // property peut être une pseudo-colonne : _source (origine de la ligne)
+    // ou _name (lien vers la fiche). title = renommage.
+    columns?: { property: string; title?: string }[];
+    // Sources additionnelles fusionnées dans la timeline
+    sources?: TimelineSourceConfig[];
+    // @deprecated Instances dérivées fusionnées — converti en source
+    // générique ; conservé pour les configs existantes
     actions?: {
         source: TableSourceConfig;
         // Propriété de l'instance portant la date (défaut : "date")
@@ -226,6 +239,27 @@ export interface TimelineDisplayItem extends BaseDisplayItem {
         // Valeur affichée dans la colonne type (défaut : "Action")
         typeLabel?: string;
     };
+}
+
+// Source additionnelle d'une timeline
+export interface TimelineSourceConfig {
+    // Classe des fiches à résoudre (source de table) ; absent = fichier courant
+    class?: string;
+    smartFilter?: TableSourceConfig['smartFilter'];
+    conditions?: TableSourceConfig['conditions'];
+    groups?: any[];
+    // ObjectProperty de chaque fiche résolue : une ligne par entrée,
+    // éditable avec write-back chez la fiche. Absent : les fiches
+    // elles-mêmes sont les lignes, en lecture seule.
+    property?: string;
+    // Libellé de la colonne _source pour les lignes de cette source
+    label?: string;
+    // Propriété de la fiche portant la date de tri (défaut : sortProperty)
+    dateProperty?: string;
+    // Colonne où afficher un lien vers la fiche (lignes dérivées)
+    nameColumn?: string;
+    // Valeurs fixes pour les colonnes absentes d'une ligne (lignes dérivées)
+    defaults?: Record<string, any>;
 }
 
 // Circle display item : graphique circulaire (donut) des chiffres clés,
