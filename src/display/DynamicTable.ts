@@ -123,7 +123,7 @@ export class DynamicTable {
         item.appendChild(label);
         item.onclick = () => {
             this.closeContextMenu();
-            void this.openSaveModal();
+            void this.saveCsvWithDialog();
         };
         menu.appendChild(item);
 
@@ -148,6 +148,72 @@ export class DynamicTable {
         document.removeEventListener('keydown', this.contextMenuEscape);
         this.contextMenu.remove();
         this.contextMenu = null;
+    }
+
+    /**
+     * Enregistre le tableau en CSV via la boîte de dialogue native
+     * « Enregistrer sous » de l'OS (explorateur Windows). Deux APIs
+     * possibles, dans l'ordre :
+     * 1. electron.remote.dialog.showSaveDialog (plugin Obsidian desktop)
+     *    + écriture directe du fichier via fs (n'importe où sur le disque)
+     * 2. window.showSaveFilePicker (Chromium / File System Access)
+     * Si aucune n'est disponible (ex. tests jsdom), repli sur la modale
+     * maison limitée aux dossiers du vault.
+     */
+    private async saveCsvWithDialog(): Promise<void> {
+        const csv = await this.toCsv();
+        const date = new Date().toISOString().split('T')[0];
+        const suggested = `${this.sanitizeFileName(String(this.config.title ?? '').trim() || 'Export')} ${date}.csv`;
+        const outcome = await this.tryNativeSaveDialog(csv, suggested);
+        if (outcome !== 'unavailable') { return; }
+        await this.openSaveModal();
+    }
+
+    /** Retourne 'saved', 'cancelled' ou 'unavailable' (repli modale). */
+    private async tryNativeSaveDialog(csv: string, suggestedName: string): Promise<'saved' | 'cancelled' | 'unavailable'> {
+        // 1) Electron (plugin Obsidian desktop)
+        try {
+            const req = (globalThis as any).require;
+            if (typeof req === 'function') {
+                const electron = req('electron');
+                const dialog = electron?.remote?.dialog ?? electron?.dialog;
+                if (dialog && typeof dialog.showSaveDialog === 'function') {
+                    const result = await dialog.showSaveDialog({
+                        title: 'Enregistrer le tableau en CSV',
+                        defaultPath: suggestedName,
+                        filters: [{ name: 'CSV', extensions: ['csv'] }]
+                    });
+                    if (result?.canceled || !result?.filePath) { return 'cancelled'; }
+                    const fs = req('fs');
+                    fs.writeFileSync(result.filePath, csv, 'utf8');
+                    this.vault?.app?.sendNotice?.(`Tableau exporté : ${result.filePath}`);
+                    return 'saved';
+                }
+            }
+        } catch (error) {
+            console.error('DynamicTable : boîte native electron indisponible', error);
+        }
+        // 2) Chromium : File System Access API
+        try {
+            const picker = (globalThis as any).showSaveFilePicker;
+            if (typeof picker === 'function') {
+                const handle = await picker({
+                    suggestedName,
+                    types: [{ description: 'CSV', accept: { 'text/csv': ['.csv'] } }]
+                });
+                if (!handle) { return 'cancelled'; }
+                const writable = await handle.createWritable();
+                await writable.write(csv);
+                await writable.close();
+                this.vault?.app?.sendNotice?.('Tableau exporté en CSV');
+                return 'saved';
+            }
+        } catch (error) {
+            // Annulation de l'utilisateur : dialogue fermé sans choix
+            if ((error as any)?.name === 'AbortError') { return 'cancelled'; }
+            console.error('DynamicTable : showSaveFilePicker indisponible', error);
+        }
+        return 'unavailable';
     }
 
     /**

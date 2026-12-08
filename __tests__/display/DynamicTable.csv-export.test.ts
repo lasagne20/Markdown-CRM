@@ -246,4 +246,86 @@ describe('DynamicTable - export CSV', () => {
         const [path] = mockVault.app.createFile.mock.calls[0];
         expect(path).toBe(`Exports/Personnes liées ${today} (2).csv`);
     });
+
+    describe('boîte de dialogue native « Enregistrer sous »', () => {
+        const originalRequire = (globalThis as any).require;
+        const originalPicker = (globalThis as any).showSaveFilePicker;
+
+        afterEach(() => {
+            if (originalRequire === undefined) { delete (globalThis as any).require; }
+            else { (globalThis as any).require = originalRequire; }
+            if (originalPicker === undefined) { delete (globalThis as any).showSaveFilePicker; }
+            else { (globalThis as any).showSaveFilePicker = originalPicker; }
+        });
+
+        const openMenuAndClick = async () => {
+            const table = new DynamicTable(makeFiles() as any, {
+                columns: [...columns] as any, title: 'Personnes liées'
+            }, mockVault as unknown as Vault);
+            await new Promise(resolve => setTimeout(resolve, 20));
+            const container = table.getContainer(false);
+            const tableEl = container.querySelector('table') as HTMLElement;
+            tableEl.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }));
+            await new Promise(resolve => setTimeout(resolve, 20));
+            (document.querySelector('.table-context-menu-item') as HTMLElement).click();
+            await new Promise(resolve => setTimeout(resolve, 50));
+        };
+
+        test('electron : dialog.showSaveDialog + fs.writeFileSync, pas de modale', async () => {
+            const writeFileSync = jest.fn();
+            (globalThis as any).require = (module: string) => {
+                if (module === 'electron') {
+                    return {
+                        remote: {
+                            dialog: {
+                                showSaveDialog: jest.fn(async () => ({ canceled: false, filePath: 'C:/Pers/export.csv' }))
+                            }
+                        }
+                    };
+                }
+                if (module === 'fs') { return { writeFileSync }; }
+                return undefined;
+            };
+
+            await openMenuAndClick();
+
+            expect(writeFileSync).toHaveBeenCalledTimes(1);
+            const [path, content] = writeFileSync.mock.calls[0];
+            expect(path).toBe('C:/Pers/export.csv');
+            expect(content).toContain('Nom,Ville,Notes');
+            expect(document.querySelector('.table-save-modal')).toBeNull();
+            expect(mockVault.app.sendNotice).toHaveBeenCalledWith(expect.stringContaining('C:/Pers/export.csv'));
+        });
+
+        test('electron : annulation -> rien n\'est écrit, pas de modale', async () => {
+            const writeFileSync = jest.fn();
+            (globalThis as any).require = (module: string) => {
+                if (module === 'electron') {
+                    return { remote: { dialog: { showSaveDialog: jest.fn(async () => ({ canceled: true })) } } };
+                }
+                if (module === 'fs') { return { writeFileSync }; }
+                return undefined;
+            };
+
+            await openMenuAndClick();
+
+            expect(writeFileSync).not.toHaveBeenCalled();
+            expect(mockVault.app.createFile).not.toHaveBeenCalled();
+            expect(document.querySelector('.table-save-modal')).toBeNull();
+        });
+
+        test('showSaveFilePicker (Chromium) : écriture via le handle, pas de modale', async () => {
+            const write = jest.fn(async () => undefined);
+            (globalThis as any).showSaveFilePicker = jest.fn(async () => ({
+                createWritable: jest.fn(async () => ({ write, close: jest.fn(async () => undefined) }))
+            }));
+
+            await openMenuAndClick();
+
+            expect((globalThis as any).showSaveFilePicker).toHaveBeenCalledTimes(1);
+            expect(write).toHaveBeenCalledTimes(1);
+            expect(write.mock.calls[0][0]).toContain('Nom,Ville,Notes');
+            expect(document.querySelector('.table-save-modal')).toBeNull();
+        });
+    });
 });
