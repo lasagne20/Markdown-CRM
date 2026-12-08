@@ -35,16 +35,7 @@ const makeObjectProperty = () => ({
     },
     updateObject: jest.fn(async () => undefined),
     addProperty: jest.fn(async () => undefined),
-    createAddButton: jest.fn(() => {
-        const b = document.createElement('button');
-        b.className = 'metadata-add-button';
-        return b;
-    }),
-    createDeleteButton: jest.fn(() => {
-        const b = document.createElement('button');
-        b.className = 'metadata-delete-button';
-        return b;
-    })
+    removeProperty: jest.fn(async () => undefined)
 });
 
 // Définition d'ObjectProperty d'une fiche externe (ex: Personne.suivie).
@@ -70,12 +61,6 @@ const makeExternalPropertyDef = () => {
         }),
         addProperty: jest.fn(async () => undefined)
     };
-    def.createDeleteButton = jest.fn((values: any, update: any, index: number) => {
-        const b = document.createElement('button');
-        b.className = 'metadata-delete-button';
-        b.onclick = () => def.removeProperty(values, update, index, undefined);
-        return b;
-    });
     return def;
 };
 
@@ -291,11 +276,15 @@ describe('TimelineDisplay - sources génériques', () => {
         // Cellules rendues par la définition locale, update branché sur le
         // couple (values, update) local
         expect(objectProperty.properties.date.fillDisplay).toHaveBeenCalled();
-        expect(objectProperty.createDeleteButton).toHaveBeenCalledWith(
+        // Suppression : removeProperty SANS conteneur (le re-render est
+        // fait par la timeline, pas par reloadObjects)
+        const deleteButton = rows[0].querySelector('.metadata-delete-button') as HTMLButtonElement;
+        deleteButton.click();
+        expect(objectProperty.removeProperty).toHaveBeenCalledWith(
             [{ date: '2026-03-01', type: 'SMS' }],
             expect.any(Function),
             0,
-            element
+            undefined
         );
     });
 
@@ -372,7 +361,7 @@ describe('TimelineDisplay - sources génériques', () => {
         expect(objectProperty.addProperty).not.toHaveBeenCalled();
     });
 
-    test('bouton + cible unique (aucune source éditable externe) : bouton historique de l\'ObjectProperty', async () => {
+    test('bouton + cible unique (aucune source éditable externe) : ajout direct, sans conteneur', async () => {
         const atelier = makeInstance('Atelier énergie', 'Actions/Atelier.md', { date: '2026-01-20' });
         resolveSource = jest.fn(async () => [atelier]);
 
@@ -386,9 +375,13 @@ describe('TimelineDisplay - sources génériques', () => {
             noop
         );
 
-        expect(objectProperty.createAddButton).toHaveBeenCalledWith([], expect.any(Function), element);
-        // Pas de menu
+        // Pas de menu, ajout direct à la cible unique
         expect(element.querySelector('.timeline-add-target-menu')).toBeNull();
+        const addButton = element.querySelector('.metadata-add-button') as HTMLButtonElement;
+        addButton.click();
+        // addProperty SANS conteneur : reloadObjects ne doit pas écraser
+        // la timeline avec le rendu standard de la propriété
+        expect(objectProperty.addProperty).toHaveBeenCalledWith([], expect.any(Function), undefined);
     });
 
     test('lignes dérivées : propriété dérivée (absente des métadonnées brutes) lue via property.read', async () => {

@@ -140,13 +140,16 @@ export class TimelineDisplay {
                     def: this.objectProperty,
                     parentFiche: null,
                     sourceLabel: item.label ?? '',
-                    deleteContainer: container
+                    onWrite: () => this.rerender(item, update, container)
                 })
             });
         });
         targets.push({
             label: item.label ?? this.context?.getName?.() ?? 'Ce fichier',
-            add: async () => { await this.objectProperty.addProperty(values, update, container); }
+            add: async () => {
+                await this.objectProperty.addProperty(values, update, undefined as any);
+                await this.rerender(item, update, container);
+            }
         });
 
         // 2. Sources additionnelles
@@ -171,7 +174,10 @@ export class TimelineDisplay {
                     };
                     targets.push({
                         label: fiche.getName?.() ?? '',
-                        add: async () => { await def.addProperty(theirValues, theirUpdate, undefined as any); }
+                        add: async () => {
+                            await def.addProperty(theirValues, theirUpdate, undefined as any);
+                            await this.rerender(item, update, container);
+                        }
                     });
                     (theirValues as any[]).forEach((entry: any, index: number) => {
                         rows.push({
@@ -180,7 +186,7 @@ export class TimelineDisplay {
                                 def,
                                 parentFiche: fiche,
                                 sourceLabel: source.label ?? '',
-                                deleteContainer: undefined
+                                onWrite: () => this.rerender(item, update, container)
                             })
                         });
                     });
@@ -193,21 +199,17 @@ export class TimelineDisplay {
             }
         }
 
-        // Bouton d'ajout : cible unique = bouton historique de l'ObjectProperty ;
-        // plusieurs cibles éditables = menu de choix (Accueil, personnes...)
-        if (targets.length <= 1) {
-            const addButton = this.objectProperty.createAddButton(values, update, container);
-            addButton.style.position = 'absolute';
-            addButton.style.top = '0';
-            addButton.style.right = '0';
-            tableWrapper.appendChild(addButton);
-        } else {
-            const addButton = this.createTargetAddButton(targets, tableWrapper);
-            addButton.style.position = 'absolute';
-            addButton.style.top = '0';
-            addButton.style.right = '0';
-            tableWrapper.appendChild(addButton);
-        }
+        // Bouton d'ajout : cible unique = ajout direct ; plusieurs cibles
+        // éditables = menu de choix (Accueil, personnes...)
+        const addButton = this.createAddButton(
+            targets.length > 1
+                ? () => this.toggleTargetMenu(targets, tableWrapper)
+                : async () => { await targets[0].add(); }
+        );
+        addButton.style.position = 'absolute';
+        addButton.style.top = '0';
+        addButton.style.right = '0';
+        tableWrapper.appendChild(addButton);
 
         // Fusion chronologique : les entrées sans date restent en fin
         const asc = item.sort === 'asc';
@@ -223,6 +225,29 @@ export class TimelineDisplay {
     }
 
     /**
+     * Re-render complet de la timeline après une écriture (ajout,
+     * suppression) : les valeurs locales sont relues depuis le fichier
+     * et toutes les sources re-résolues. Les méthodes d'écriture de
+     * l'ObjectProperty (addProperty/removeProperty) ne reçoivent JAMAIS
+     * le conteneur de la timeline : leur reloadObjects y rendrait le
+     * mode d'affichage standard de la propriété à la place de la
+     * timeline fusionnée.
+     */
+    private async rerender(item: TimelineItem, update: (value: any) => Promise<void>, container: HTMLElement): Promise<void> {
+        try {
+            let freshValues = await this.context.getPropertyValue?.(item.property);
+            if (typeof freshValues === 'string') {
+                try { freshValues = JSON.parse(freshValues); } catch { freshValues = []; }
+            }
+            if (!Array.isArray(freshValues)) { freshValues = []; }
+            const fresh = await this.render(item, freshValues, update);
+            container.replaceWith(fresh);
+        } catch (error) {
+            console.error('Timeline : erreur au re-rendu après écriture', error);
+        }
+    }
+
+    /**
      * Ligne d'entrées d'ObjectProperty (journal local ou d'une autre
      * fiche) : cellules via fillDisplay de la sous-propriété, update
      * branché sur le couple (values, update) de la fiche propriétaire.
@@ -233,7 +258,7 @@ export class TimelineDisplay {
         theirValues: any[],
         theirUpdate: (value: any) => Promise<void>,
         columns: TimelineColumnConfig[],
-        opts: { def: any; parentFiche: any; sourceLabel: string; deleteContainer?: HTMLElement }
+        opts: { def: any; parentFiche: any; sourceLabel: string; onWrite: () => Promise<void> }
     ): HTMLTableRowElement {
         const row = document.createElement('tr');
         for (const col of columns) {
@@ -262,10 +287,16 @@ export class TimelineDisplay {
         }
         const tdDelete = document.createElement('td');
         tdDelete.classList.add('metadata-object-delete-cell');
-        const deleteButton = opts.def.createDeleteButton
-            ? opts.def.createDeleteButton(theirValues, theirUpdate, index, opts.deleteContainer)
-            : document.createElement('button');
-        deleteButton.classList.add('metadata-object-delete-button');
+        // Bouton de suppression construit ici (mêmes icône/classes que
+        // l'ObjectProperty) : removeProperty sans conteneur (pas de
+        // reloadObjects dans la timeline), puis re-render complet
+        const deleteButton = document.createElement('button');
+        this.vault?.app?.setIcon?.(deleteButton, 'circle-minus');
+        deleteButton.classList.add('metadata-delete-button');
+        deleteButton.onclick = async () => {
+            await opts.def.removeProperty(theirValues, theirUpdate, index, undefined as any);
+            await opts.onWrite();
+        };
         tdDelete.appendChild(deleteButton);
         row.appendChild(tdDelete);
         return row;
@@ -335,33 +366,39 @@ export class TimelineDisplay {
     }
 
     /**
-     * Bouton + quand plusieurs cibles éditables existent : ouvre un menu
-     * « qui avez-vous contacté ? » ; le choix déclenche l'ajout chez la
-     * cible (journal local ou fiche d'une source).
+     * Bouton + (même icône et classes que celui de l'ObjectProperty) :
+     * ajout direct à cible unique, ou menu de choix des cibles.
      */
-    private createTargetAddButton(targets: EditableTarget[], wrapper: HTMLElement): HTMLButtonElement {
+    private createAddButton(onClick: () => void | Promise<void>): HTMLButtonElement {
         const addButton = document.createElement('button');
         this.vault?.app?.setIcon?.(addButton, 'circle-plus');
         addButton.classList.add('metadata-add-button');
-        addButton.onclick = () => {
-            const existing = wrapper.querySelector('.timeline-add-target-menu');
-            if (existing) { existing.remove(); return; }
-            const menu = document.createElement('div');
-            menu.classList.add('timeline-add-target-menu');
-            for (const target of targets) {
-                const option = document.createElement('button');
-                option.classList.add('timeline-add-target');
-                option.textContent = target.label;
-                option.onclick = async (e) => {
-                    e.stopPropagation();
-                    menu.remove();
-                    await target.add();
-                };
-                menu.appendChild(option);
-            }
-            wrapper.appendChild(menu);
-        };
+        addButton.onclick = () => { onClick(); };
         return addButton;
+    }
+
+    /**
+     * Ouvre (ou referme) le menu « qui avez-vous contacté ? » quand
+     * plusieurs cibles éditables existent ; le choix déclenche l'ajout
+     * chez la cible (journal local ou fiche d'une source).
+     */
+    private toggleTargetMenu(targets: EditableTarget[], wrapper: HTMLElement): void {
+        const existing = wrapper.querySelector('.timeline-add-target-menu');
+        if (existing) { existing.remove(); return; }
+        const menu = document.createElement('div');
+        menu.classList.add('timeline-add-target-menu');
+        for (const target of targets) {
+            const option = document.createElement('button');
+            option.classList.add('timeline-add-target');
+            option.textContent = target.label;
+            option.onclick = async (e) => {
+                e.stopPropagation();
+                menu.remove();
+                await target.add();
+            };
+            menu.appendChild(option);
+        }
+        wrapper.appendChild(menu);
     }
 
     /**

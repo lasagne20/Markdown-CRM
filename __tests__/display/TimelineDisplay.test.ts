@@ -31,16 +31,7 @@ const makeObjectProperty = () => ({
     },
     updateObject: jest.fn(async () => undefined),
     addProperty: jest.fn(async () => undefined),
-    createAddButton: jest.fn(() => {
-        const b = document.createElement('button');
-        b.className = 'metadata-add-button';
-        return b;
-    }),
-    createDeleteButton: jest.fn(() => {
-        const b = document.createElement('button');
-        b.className = 'metadata-delete-button';
-        return b;
-    })
+    removeProperty: jest.fn(async () => undefined)
 });
 
 const makeAction = (name: string, path: string, date: string | null) => ({
@@ -140,30 +131,35 @@ describe('TimelineDisplay - fusion chronologique', () => {
     });
 
     test("PLANTE : entrées manuelles restent éditables (fillDisplay + delete), bouton d'ajout présent", async () => {
+        const values = [{ id: 'a', date: '2026-01-05', type: 'Appel', description: 'Premier appel' }];
         const display = new TimelineDisplay(objectProperty, vault, context, resolveSource);
         const element = await display.render(
             { type: 'timeline', property: 'suivie' } as any,
-            [{ id: 'a', date: '2026-01-05', type: 'Appel', description: 'Premier appel' }],
+            values,
             noop
         );
 
-        // Bouton d'ajout (celui de l'ObjectProperty)
+        // Bouton d'ajout présent (construit par la timeline, même classes
+        // que celui de l'ObjectProperty)
         expect(element.querySelector('.metadata-add-button')).not.toBeNull();
-        expect(objectProperty.createAddButton).toHaveBeenCalled();
 
         // Chaque cellule manuelle passe par fillDisplay de la sous-propriété
         expect(objectProperty.properties.date.fillDisplay).toHaveBeenCalled();
         expect(objectProperty.properties.description.fillDisplay).toHaveBeenCalled();
 
-        // Bouton de suppression sur les lignes manuelles uniquement
+        // Bouton de suppression sur les lignes manuelles uniquement :
+        // removeProperty SANS conteneur (le re-render est fait par la
+        // timeline, pas par reloadObjects qui rendrait le mode standard)
         const rows = getRows(element);
         expect(rows).toHaveLength(1);
-        expect(rows[0].cells[4].querySelector('.metadata-delete-button')).not.toBeNull();
-        expect(objectProperty.createDeleteButton).toHaveBeenCalledWith(
-            [{ id: 'a', date: '2026-01-05', type: 'Appel', description: 'Premier appel' }],
+        const deleteButton = rows[0].cells[4].querySelector('.metadata-delete-button') as HTMLButtonElement;
+        expect(deleteButton).not.toBeNull();
+        deleteButton.click();
+        expect(objectProperty.removeProperty).toHaveBeenCalledWith(
+            values,
             expect.any(Function),
             0,
-            element
+            undefined
         );
     });
 
