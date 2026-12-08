@@ -336,9 +336,37 @@ export class TimelineDisplay {
     }
 
     /**
+     * Lit la valeur d'une propriété sur une fiche dérivée. getPropertyValue
+     * lit les métadonnées BRUTES : les propriétés dérivées
+     * (RangeDateProperty derivedFrom, FormulaProperty...) n'y figurent
+     * pas. Repli sur property.read pour obtenir la valeur calculée
+     * (ex: date d'une Action dérivée de animations.date).
+     */
+    private async readInstanceValue(instance: any, propertyName: string): Promise<any> {
+        let value: any;
+        try {
+            value = await instance.getPropertyValue?.(propertyName);
+        } catch {
+            value = undefined;
+        }
+        if (value == null) {
+            const prop = instance.getProperty?.(propertyName);
+            if (prop?.read) {
+                try {
+                    value = await prop.read(instance);
+                } catch {
+                    value = undefined;
+                }
+            }
+        }
+        return value;
+    }
+
+    /**
      * Ligne d'une fiche dérivée (source sans property) : lecture seule.
-     * Valeurs lues via getPropertyValue, valeurs fixes via defaults,
-     * lien vers la fiche dans nameColumn ou la pseudo-colonne _name.
+     * Valeurs lues via getPropertyValue (+ repli read pour les dérivées),
+     * valeurs fixes via defaults, lien vers la fiche dans nameColumn ou
+     * la pseudo-colonne _name.
      */
     private async buildInstanceRow(
         instance: any,
@@ -349,12 +377,7 @@ export class TimelineDisplay {
         const row = document.createElement('tr');
         row.classList.add('timeline-action-row');
 
-        let date: string | null = null;
-        try {
-            date = (await instance.getPropertyValue?.(source.dateProperty ?? sortProperty)) ?? null;
-        } catch {
-            date = null;
-        }
+        const date = (await this.readInstanceValue(instance, source.dateProperty ?? sortProperty)) ?? null;
 
         for (const col of columns) {
             const td = document.createElement('td');
@@ -363,12 +386,7 @@ export class TimelineDisplay {
             } else if (col.property === '_name' || col.property === source.nameColumn) {
                 td.appendChild(this.createFileLink(instance));
             } else {
-                let value: any;
-                try {
-                    value = await instance.getPropertyValue?.(col.property);
-                } catch {
-                    value = undefined;
-                }
+                const value = await this.readInstanceValue(instance, col.property);
                 const display = value ?? source.defaults?.[col.property] ?? '';
                 td.textContent = String(display ?? '');
             }

@@ -87,10 +87,11 @@ const makeFiche = (name: string, path: string, suivieValues: any, propDef: any) 
     getProperty: (prop: string) => (prop === 'suivie' ? propDef : undefined)
 });
 
-const makeInstance = (name: string, path: string, props: Record<string, any>) => ({
+const makeInstance = (name: string, path: string, props: Record<string, any>, propDefs?: Record<string, any>) => ({
     getName: () => name,
     getPath: () => path,
-    getPropertyValue: async (prop: string) => props[prop]
+    getPropertyValue: async (prop: string) => props[prop],
+    getProperty: (prop: string) => propDefs?.[prop]
 });
 
 describe('TimelineDisplay - sources génériques', () => {
@@ -388,6 +389,34 @@ describe('TimelineDisplay - sources génériques', () => {
         expect(objectProperty.createAddButton).toHaveBeenCalledWith([], expect.any(Function), element);
         // Pas de menu
         expect(element.querySelector('.timeline-add-target-menu')).toBeNull();
+    });
+
+    test('lignes dérivées : propriété dérivée (absente des métadonnées brutes) lue via property.read', async () => {
+        // Cas réel : date d'une Action = RangeDateProperty dérivée de
+        // animations.date — getPropertyValue lit les métadonnées brutes
+        // (undefined), la valeur vient de property.read
+        const atelier = makeInstance('Inauguration', 'Actions/Inauguration.md', {}, {
+            date: { read: jest.fn(async () => '2026-10-15') }
+        });
+        resolveSource = jest.fn(async () => [atelier]);
+
+        const display = new TimelineDisplay(objectProperty, vault, context, resolveSource);
+        const element = await display.render(
+            {
+                ...baseItem,
+                sources: [{ class: 'Action', smartFilter: 'children', label: 'Action' }]
+            } as any,
+            [{ date: '2026-03-01', type: 'SMS' }],
+            noop
+        );
+
+        // La date dérivée s'affiche dans la colonne Date et sert au tri :
+        // 2026-10-15 est postérieur à 2026-03-01, donc tri desc -> action en premier
+        const rows = getRows(element);
+        expect(rows).toHaveLength(2);
+        expect(rows[0].cells[0].textContent).toBe('2026-10-15');
+        expect(rows[1].cells[0].textContent).toContain('2026-03-01');
+        expect(atelier.getProperty('date').read).toHaveBeenCalled();
     });
 
     test('rétro-compat : config actions convertie en source générique, rendu identique', async () => {
