@@ -278,11 +278,22 @@ export class MediaProperty extends FileProperty{
         let selectedFile = await this.vault.app.selectMedia(this.vault, "Choisissez un document" )
         if (selectedFile){
           await update(`[[${selectedFile.path}|${selectedFile.name}]]`)
-          const link = (event.target as HTMLElement).closest('.metadata-field')?.querySelector('.field-link') as HTMLElement;
+          // ObjectProperty.addProperty appelle avec un MouseEvent synthétique
+          // dont target est null : sans la garde, crash "reading 'closest'".
+          if (event.target) {
+            const link = (event.target as HTMLElement).closest('.metadata-field')?.querySelector('.field-link') as HTMLElement;
             if (link) {
               link.textContent = selectedFile.name;
             }
+          }
+          // Même contrat que FileProperty.handleIconClick : retourner la
+          // sélection (getLink() donne la valeur à stocker) ou null en cas
+          // d'annulation, pour qu'ObjectProperty.addProperty distingue les deux.
+          return {
+            getLink: () => `[[${selectedFile.path}|${selectedFile.name}]]`
+          };
         }
+        return null;
     }
 
     // Override the createFieldContainerContent function to truncate the link
