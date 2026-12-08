@@ -464,15 +464,15 @@ If your plugin does not need CSS, delete this file.
 
 /* Style par défaut des étoiles */
 .star {
-    width: var(--df-width-icon);
-    height: var(--df-width-icon);
+    width: 22px;
+    height: 22px;
     display: flex;
     align-items: center;
     justify-content: center;
     cursor: pointer;
     transition: transform var(--df-transition-fast), opacity var(--df-transition-base), filter var(--df-transition-base);
     user-select: none;
-    opacity: 0.3; /* Par défaut, étoiles non remplies sont semi-transparentes */
+    opacity: 0.55; /* Étoiles vides bien visibles mais discrètes */
 }
 
 /* Étoile remplie (emoji ou icône) */
@@ -485,19 +485,22 @@ If your plugin does not need CSS, delete this file.
     fill: none;
     stroke: var(--text-muted);
     stroke-width: 2;
+    width: 100%;
+    height: 100%;
     transition: fill var(--df-transition-base), stroke var(--df-transition-base);
 }
 
-/* Étoile SVG remplie (sélectionnée) */
+/* Étoile SVG remplie (sélectionnée) : dorée, bien visible */
 .star svg.filled-star {
-    fill: var(--interactive-accent);
-    stroke: var(--interactive-accent);
+    fill: #f5b301;
+    stroke: #f5b301;
+    filter: drop-shadow(0 0 1px rgba(245, 179, 1, 0.4));
 }
 
 /* Étoile SVG survolée */
 .star svg.hovered-star {
-    fill: var(--interactive-accent-hover);
-    stroke: var(--interactive-accent-hover);
+    fill: #ffd133;
+    stroke: #ffd133;
 }
 
 /* Effet de zoom au survol */
