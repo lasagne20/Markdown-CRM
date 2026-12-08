@@ -2530,6 +2530,36 @@ span.flatpickr-weekday {
     margin-bottom: 20px;
 }
 
+/* Barre d'export CSV au-dessus de chaque DynamicTable */
+.dynamic-table-wrapper {
+    width: 100%;
+}
+
+.table-export-bar {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 2px;
+}
+
+.table-export-button {
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    color: var(--text-muted, #888);
+    padding: 2px 6px;
+    border-radius: 4px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.85em;
+}
+
+.table-export-button:hover {
+    color: var(--text-normal);
+    background: var(--background-modifier-hover, rgba(0, 0, 0, 0.05));
+}
+
+
 .data-table {
     width: 100%;
     table-layout: fixed; /* Les colonnes ne peuvent pas pousser le tableau : le contenu wrap dans les cellules */

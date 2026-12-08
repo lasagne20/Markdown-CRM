@@ -14,13 +14,15 @@ import { DashboardRenderer } from '../../src/display/DashboardRenderer';
 import { DynamicTable } from '../../src/display/DynamicTable';
 
 jest.mock('../../src/display/DynamicTable', () => ({
-    DynamicTable: jest.fn().mockImplementation(() => ({
-        getTable: jest.fn().mockResolvedValue((() => {
-            const table = document.createElement('table');
-            table.className = 'mock-dynamic-table';
-            return table;
-        })())
-    }))
+    DynamicTable: jest.fn().mockImplementation(() => {
+        const table = document.createElement('table');
+        table.className = 'mock-dynamic-table';
+        return {
+            getTable: jest.fn().mockResolvedValue(table),
+            // Le rendu réel passe par getContainer (barre d'export + table)
+            getContainer: jest.fn().mockReturnValue(table)
+        };
+    })
 }));
 
 describe('DashboardRenderer - blocs crm-display sans fichier courant', () => {

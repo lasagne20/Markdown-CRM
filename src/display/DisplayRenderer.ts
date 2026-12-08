@@ -546,11 +546,12 @@ export class DisplayRenderer {
         const tableConfig = {
             source: item.source,
             columns: item.columns || [],
-            totals: item.totals || []
+            totals: item.totals || [],
+            title: item.title
         };
-        
+
         const dynamicTable = new DynamicTable(files, tableConfig, this.vault, currentInstance);
-        const tableElement = await dynamicTable.getTable();
+        const tableElement = await dynamicTable.getContainer();
         container.appendChild(tableElement);
 
         return container;

@@ -10,6 +10,8 @@ export interface TableConfig {
     source?: TableSourceConfig;
     columns?: TableColumnConfig[];
     totals?: TableTotalConfig[];
+    /** Titre du tableau (item display) : sert de base au nom du fichier exporté */
+    title?: string;
 }
 
 /**
@@ -67,6 +69,117 @@ export class DynamicTable {
      */
     public getTable(): HTMLTableElement {
         return this.table;
+    }
+
+    /**
+     * Conteneur complet : barre d'export + table. Utilisé par le rendu des
+     * display items (fiches et blocs crm-display) ; getTable() nu reste
+     * disponible pour les tests.
+     */
+    public getContainer(): HTMLElement {
+        const wrapper = document.createElement('div');
+        wrapper.classList.add('dynamic-table-wrapper');
+        const bar = document.createElement('div');
+        bar.classList.add('table-export-bar');
+        bar.appendChild(this.createExportButton());
+        wrapper.appendChild(bar);
+        wrapper.appendChild(this.table);
+        return wrapper;
+    }
+
+    /**
+     * Bouton d'export CSV (icône download au-dessus de la table, à droite).
+     */
+    private createExportButton(): HTMLElement {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.classList.add('table-export-button');
+        button.title = 'Exporter en CSV';
+        this.vault?.app?.setIcon?.(button, 'download');
+        button.onclick = () => { void this.exportCsv(); };
+        return button;
+    }
+
+    /**
+     * Exporte les données actuellement affichées (filtrées et triées) en CSV
+     * dans le dossier Exports/ du vault. Nom dédoublonné si le fichier existe.
+     */
+    async exportCsv(): Promise<string | null> {
+        try {
+            const csv = await this.toCsv();
+            const base = this.sanitizeFileName(String(this.config.title ?? '').trim() || 'Export');
+            const date = new Date().toISOString().split('T')[0];
+            let candidate = `Exports/${base} ${date}.csv`;
+            let suffix = 2;
+            while (await this.vault?.app?.getFile?.(candidate)) {
+                candidate = `Exports/${base} ${date} (${suffix}).csv`;
+                suffix++;
+            }
+            await this.vault.app.createFile(candidate, csv);
+            this.vault?.app?.sendNotice?.(`Tableau exporté : ${candidate}`);
+            return candidate;
+        } catch (error) {
+            console.error('DynamicTable : échec de l\'export CSV', error);
+            this.vault?.app?.sendNotice?.('Échec de l\'export CSV (voir la console)');
+            return null;
+        }
+    }
+
+    /**
+     * CSV des données affichées : en-têtes = noms de colonnes, une ligne
+     * par fiche filtrée. BOM UTF-8 pour qu'Excel reconnaisse les accents.
+     */
+    async toCsv(): Promise<string> {
+        const columns = this.config.columns || [];
+        const lines: string[] = [
+            columns.map(col => this.csvEscape(String(col.name ?? ''))).join(',')
+        ];
+        const files = await this.getFilteredFiles();
+        for (const file of files) {
+            const cells: string[] = [];
+            for (const col of columns) {
+                const propName = col.propertyName || col.name;
+                cells.push(this.csvEscape(await this.getCsvValue(file, propName)));
+            }
+            lines.push(cells.join(','));
+        }
+        return '\uFEFF' + lines.join('\r\n');
+    }
+
+    /**
+     * Valeur brute d'une cellule pour le CSV (pas le texte affiché) :
+     * null -> vide, tableaux -> éléments séparés par "; ",
+     * objets -> JSON (lisible et sans perte).
+     */
+    private async getCsvValue(file: Classe, propName: string): Promise<string> {
+        let value: any;
+        if (propName === '_fileName') {
+            const fileObj = file.getFile?.();
+            value = fileObj?.getName?.(false) ?? file.getName?.() ?? '';
+        } else {
+            value = await this.getNestedPropertyValue(file, propName);
+        }
+        if (value == null) { return ''; }
+        if (Array.isArray(value)) {
+            return value.map(item =>
+                (item != null && typeof item === 'object') ? JSON.stringify(item) : String(item)
+            ).join('; ');
+        }
+        if (typeof value === 'object') { return JSON.stringify(value); }
+        return String(value);
+    }
+
+    /** Échappement CSV standard : guillemets doublés, champ quoté si besoin. */
+    private csvEscape(value: string): string {
+        if (/[",\r\n]/.test(value)) {
+            return '"' + value.replace(/"/g, '""') + '"';
+        }
+        return value;
+    }
+
+    /** Nom de fichier sûr (pas de caractères interdits Windows/Obsidian). */
+    private sanitizeFileName(name: string): string {
+        return name.replace(/[<>:"/\\|?*]/g, '-').trim() || 'Export';
     }
 
     /**
