@@ -65,6 +65,13 @@ describe('DynamicTable - export CSV', () => {
         } as any;
     });
 
+    afterEach(() => {
+        // Menus et boîtes de dialogue montés sur document.body : purge
+        // entre chaque test (sinon les tests se cliquent les menus des
+        // instances précédentes)
+        document.querySelectorAll('.table-context-menu, .table-save-modal').forEach(el => el.remove());
+    });
+
     test('toCsv : en-têtes + une ligne par fichier, échappement CSV', async () => {
         const table = new DynamicTable(makeFiles() as any, { columns: [...columns] as any }, mockVault as unknown as Vault);
         const csv = await (table as any).toCsv();
@@ -108,7 +115,11 @@ describe('DynamicTable - export CSV', () => {
         expect(container.querySelector('.table-export-button')).not.toBeNull();
     });
 
-    test('mode fiche (getContainer(false)) : pas de bouton, export au clic droit', async () => {
+    test('mode fiche : clic droit ouvre un menu "Enregistrer en CSV…"', async () => {
+        mockVault.app.listFolders = jest.fn(async () => [
+            { path: 'Exports', name: 'Exports' },
+            { path: 'Pers', name: 'Pers' }
+        ]);
         const table = new DynamicTable(makeFiles() as any, {
             columns: [...columns] as any, title: 'Personnes liées'
         }, mockVault as unknown as Vault);
@@ -117,15 +128,85 @@ describe('DynamicTable - export CSV', () => {
         const container = table.getContainer(false);
         expect(container.querySelector('.table-export-button')).toBeNull();
 
-        // Clic droit sur la table -> export CSV
+        // Clic droit -> menu contextuel (pas d'export direct)
         const tableEl = container.querySelector('table') as HTMLElement;
-        tableEl.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+        tableEl.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }));
+        await new Promise(resolve => setTimeout(resolve, 20));
+
+        const menu = document.querySelector('.table-context-menu') as HTMLElement;
+        expect(menu).not.toBeNull();
+        const item = menu.querySelector('.table-context-menu-item') as HTMLElement;
+        expect(item.textContent).toContain('Enregistrer en CSV');
+        expect(mockVault.app.createFile).not.toHaveBeenCalled();
+    });
+
+    test('menu -> boîte de dialogue : choix du dossier et du nom, puis création', async () => {
+        mockVault.app.listFolders = jest.fn(async () => [
+            { path: 'Exports', name: 'Exports' },
+            { path: 'Pers', name: 'Pers' }
+        ]);
+        const table = new DynamicTable(makeFiles() as any, {
+            columns: [...columns] as any, title: 'Personnes liées'
+        }, mockVault as unknown as Vault);
+        await new Promise(resolve => setTimeout(resolve, 20));
+
+        const container = table.getContainer(false);
+        const tableEl = container.querySelector('table') as HTMLElement;
+        tableEl.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }));
+        await new Promise(resolve => setTimeout(resolve, 20));
+
+        (document.querySelector('.table-context-menu-item') as HTMLElement).click();
+        await new Promise(resolve => setTimeout(resolve, 20));
+
+        // Boîte de dialogue : dossier (défaut Exports) + nom prérempli
+        const modal = document.querySelector('.table-save-modal') as HTMLElement;
+        expect(modal).not.toBeNull();
+        const folderSelect = modal.querySelector('.table-save-folder') as HTMLSelectElement;
+        const nameInput = modal.querySelector('.table-save-name') as HTMLInputElement;
+        expect(folderSelect.value).toBe('Exports');
+        expect(nameInput.value).toContain('Personnes liées');
+        expect(nameInput.value.endsWith('.csv')).toBe(true);
+
+        // Choisir Pers, valider
+        folderSelect.value = 'Pers';
+        (modal.querySelector('.table-save-confirm') as HTMLElement).click();
         await new Promise(resolve => setTimeout(resolve, 50));
 
         expect(mockVault.app.createFile).toHaveBeenCalledTimes(1);
-        const [path] = mockVault.app.createFile.mock.calls[0];
+        const [path, content] = mockVault.app.createFile.mock.calls[0];
+        expect(path.startsWith('Pers/Personnes liées')).toBe(true);
         expect(path.endsWith('.csv')).toBe(true);
+        expect(content).toContain('Nom,Ville,Notes');
         expect(mockVault.app.sendNotice).toHaveBeenCalled();
+    });
+
+    test('fichier déjà existant : erreur affichée dans la boîte, pas d\'écrasement', async () => {
+        mockVault.app.listFolders = jest.fn(async () => [{ path: 'Exports', name: 'Exports' }]);
+        const today = new Date().toISOString().split('T')[0];
+        mockVault.app.getFile.mockImplementation(async (path: string) =>
+            path === `Exports/Personnes liées ${today}.csv` ? { path } : null);
+        const table = new DynamicTable(makeFiles() as any, {
+            columns: [...columns] as any, title: 'Personnes liées'
+        }, mockVault as unknown as Vault);
+        await new Promise(resolve => setTimeout(resolve, 20));
+
+        const container = table.getContainer(false);
+        const tableEl = container.querySelector('table') as HTMLElement;
+        tableEl.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }));
+        await new Promise(resolve => setTimeout(resolve, 20));
+        (document.querySelector('.table-context-menu-item') as HTMLElement).click();
+        await new Promise(resolve => setTimeout(resolve, 20));
+
+        const modal = document.querySelector('.table-save-modal') as HTMLElement;
+        (modal.querySelector('.table-save-confirm') as HTMLElement).click();
+        await new Promise(resolve => setTimeout(resolve, 50));
+
+        expect(mockVault.app.createFile).not.toHaveBeenCalled();
+        const error = modal.querySelector('.table-save-error') as HTMLElement;
+        expect(error).not.toBeNull();
+        expect(error.textContent).toContain('existe déjà');
+        // La boîte reste ouverte pour corriger le nom
+        expect(document.querySelector('.table-save-modal')).not.toBeNull();
     });
 
     test('clic sur le bouton : CSV écrit dans Exports/ avec notice', async () => {

@@ -20,6 +20,10 @@ export interface TableConfig {
  */
 export class DynamicTable {
     private table: HTMLTableElement;
+    /** Menu contextuel (clic droit, tables des fiches) */
+    private contextMenu: HTMLElement | null = null;
+    /** Boîte de dialogue « Enregistrer en CSV » */
+    private saveModal: HTMLElement | null = null;
     private tableData: {
         files: Classe[];
         columns: any[];
@@ -88,15 +92,179 @@ export class DynamicTable {
             bar.appendChild(this.createExportButton());
             wrapper.appendChild(bar);
         } else {
-            // Table de fiche : clic droit = export CSV (le menu natif
-            // est remplacé — la table n'offre pas de copie de cellule)
+            // Table de fiche : clic droit = menu « Enregistrer en CSV… »
             this.table.addEventListener('contextmenu', (event) => {
                 event.preventDefault();
-                void this.exportCsv();
+                this.showContextMenu(event as MouseEvent);
             });
         }
         wrapper.appendChild(this.table);
         return wrapper;
+    }
+
+    /**
+     * Menu contextuel du clic droit sur une table de fiche : export CSV
+     * avec choix de la destination (boîte de dialogue).
+     */
+    private showContextMenu(event: MouseEvent): void {
+        this.closeContextMenu();
+        const menu = document.createElement('div');
+        menu.classList.add('table-context-menu');
+        menu.style.position = 'fixed';
+        menu.style.left = `${event.clientX}px`;
+        menu.style.top = `${event.clientY}px`;
+
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.classList.add('table-context-menu-item');
+        this.vault?.app?.setIcon?.(item, 'download');
+        const label = document.createElement('span');
+        label.textContent = 'Enregistrer en CSV…';
+        item.appendChild(label);
+        item.onclick = () => {
+            this.closeContextMenu();
+            void this.openSaveModal();
+        };
+        menu.appendChild(item);
+
+        const close = (e: Event) => {
+            if (menu.contains(e.target as Node)) { return; }
+            this.closeContextMenu();
+        };
+        document.addEventListener('click', close, true);
+        document.addEventListener('keydown', this.contextMenuEscape);
+        (menu as any)._closeHandler = close;
+        this.contextMenu = menu;
+        document.body.appendChild(menu);
+    }
+
+    private contextMenuEscape = (e: KeyboardEvent) => {
+        if (e.key === 'Escape') { this.closeContextMenu(); }
+    };
+
+    private closeContextMenu(): void {
+        if (!this.contextMenu) { return; }
+        document.removeEventListener('click', (this.contextMenu as any)._closeHandler, true);
+        document.removeEventListener('keydown', this.contextMenuEscape);
+        this.contextMenu.remove();
+        this.contextMenu = null;
+    }
+
+    /**
+     * Boîte de dialogue « Enregistrer en CSV » : choix du dossier du vault
+     * et du nom de fichier (prérempli avec le titre de la table et la
+     * date). Un fichier existant n'est jamais écrasé — erreur affichée.
+     */
+    private async openSaveModal(): Promise<void> {
+        this.closeSaveModal();
+        const modal = document.createElement('div');
+        modal.classList.add('table-save-modal');
+
+        const box = document.createElement('div');
+        box.classList.add('table-save-box');
+
+        const title = document.createElement('div');
+        title.classList.add('table-save-title');
+        title.textContent = 'Enregistrer le tableau en CSV';
+        box.appendChild(title);
+
+        // Dossier : racine + tous les dossiers du vault, défaut Exports
+        const folderLabel = document.createElement('label');
+        folderLabel.classList.add('table-save-field');
+        const folderSelect = document.createElement('select');
+        folderSelect.classList.add('table-save-folder');
+        let folders: any[] = [];
+        try {
+            folders = await this.vault?.app?.listFolders?.() ?? [];
+        } catch { folders = []; }
+        const rootOption = document.createElement('option');
+        rootOption.value = '';
+        rootOption.textContent = 'Racine du vault';
+        folderSelect.appendChild(rootOption);
+        for (const folder of folders) {
+            const option = document.createElement('option');
+            option.value = String(folder.path ?? '');
+            option.textContent = String(folder.path ?? folder.name ?? '');
+            folderSelect.appendChild(option);
+        }
+        if (folders.some(f => String(f.path ?? '') === 'Exports')) {
+            folderSelect.value = 'Exports';
+        }
+        folderLabel.appendChild(document.createTextNode('Dossier '));
+        folderLabel.appendChild(folderSelect);
+        box.appendChild(folderLabel);
+
+        // Nom de fichier prérempli
+        const nameLabel = document.createElement('label');
+        nameLabel.classList.add('table-save-field');
+        const nameInput = document.createElement('input');
+        nameInput.type = 'text';
+        nameInput.classList.add('table-save-name');
+        const date = new Date().toISOString().split('T')[0];
+        nameInput.value = `${this.sanitizeFileName(String(this.config.title ?? '').trim() || 'Export')} ${date}.csv`;
+        nameLabel.appendChild(document.createTextNode('Nom '));
+        nameLabel.appendChild(nameInput);
+        box.appendChild(nameLabel);
+
+        const error = document.createElement('div');
+        error.classList.add('table-save-error');
+        error.style.display = 'none';
+        box.appendChild(error);
+
+        const actions = document.createElement('div');
+        actions.classList.add('table-save-actions');
+        const cancel = document.createElement('button');
+        cancel.type = 'button';
+        cancel.classList.add('table-save-cancel');
+        cancel.textContent = 'Annuler';
+        cancel.onclick = () => this.closeSaveModal();
+        const confirm = document.createElement('button');
+        confirm.type = 'button';
+        confirm.classList.add('table-save-confirm', 'mod-cta');
+        confirm.textContent = 'Enregistrer';
+        confirm.onclick = async () => {
+            error.style.display = 'none';
+            let fileName = nameInput.value.trim();
+            if (!fileName) {
+                error.textContent = 'Le nom de fichier est obligatoire.';
+                error.style.display = '';
+                return;
+            }
+            if (!fileName.toLowerCase().endsWith('.csv')) { fileName += '.csv'; }
+            const folder = folderSelect.value;
+            const path = folder ? `${folder}/${fileName}` : fileName;
+            try {
+                if (await this.vault?.app?.getFile?.(path)) {
+                    error.textContent = `"${fileName}" existe déjà dans ce dossier — choisissez un autre nom.`;
+                    error.style.display = '';
+                    return;
+                }
+                const csv = await this.toCsv();
+                await this.vault.app.createFile(path, csv);
+                this.vault?.app?.sendNotice?.(`Tableau exporté : ${path}`);
+                this.closeSaveModal();
+            } catch (saveError) {
+                console.error('DynamicTable : échec de l\'export CSV', saveError);
+                error.textContent = 'Échec de l\'export (voir la console).';
+                error.style.display = '';
+            }
+        };
+        actions.appendChild(cancel);
+        actions.appendChild(confirm);
+        box.appendChild(actions);
+
+        modal.appendChild(box);
+        modal.onclick = (e) => { if (e.target === modal) { this.closeSaveModal(); } };
+        this.saveModal = modal;
+        document.body.appendChild(modal);
+        nameInput.focus();
+        const dot = nameInput.value.lastIndexOf('.csv');
+        if (dot > 0) { nameInput.setSelectionRange(0, dot); }
+    }
+
+    private closeSaveModal(): void {
+        this.saveModal?.remove();
+        this.saveModal = null;
     }
 
     /**

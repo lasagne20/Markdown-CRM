@@ -2559,6 +2559,110 @@ span.flatpickr-weekday {
     background: var(--background-modifier-hover, rgba(0, 0, 0, 0.05));
 }
 
+/* Menu contextuel du clic droit sur les tables de fiches */
+.table-context-menu {
+    z-index: 1000;
+    background: var(--background-primary);
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 6px;
+    box-shadow: var(--shadow-l, 0 4px 14px rgba(0, 0, 0, 0.25));
+    padding: 4px;
+    min-width: 180px;
+}
+
+.table-context-menu-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    background: transparent;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    color: var(--text-normal);
+    padding: 6px 10px;
+    font-size: 0.95em;
+    text-align: left;
+}
+
+.table-context-menu-item:hover {
+    background: var(--background-modifier-hover, rgba(0, 0, 0, 0.075));
+}
+
+/* Boîte de dialogue « Enregistrer en CSV » */
+.table-save-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 1001;
+    background: rgba(0, 0, 0, 0.45);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.table-save-box {
+    background: var(--background-primary);
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 8px;
+    box-shadow: var(--shadow-l, 0 4px 14px rgba(0, 0, 0, 0.25));
+    padding: 16px;
+    min-width: 380px;
+    max-width: 520px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.table-save-title {
+    font-weight: 600;
+    color: var(--text-normal);
+}
+
+.table-save-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 0.9em;
+    color: var(--text-muted);
+}
+
+.table-save-folder,
+.table-save-name {
+    padding: 6px 8px;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 4px;
+    background: var(--background-primary);
+    color: var(--text-normal);
+}
+
+.table-save-error {
+    color: var(--text-error, #e93147);
+    font-size: 0.9em;
+}
+
+.table-save-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.table-save-cancel,
+.table-save-confirm {
+    padding: 6px 14px;
+    border-radius: 4px;
+    cursor: pointer;
+    border: 1px solid var(--background-modifier-border);
+    background: var(--background-secondary);
+    color: var(--text-normal);
+}
+
+.table-save-confirm.mod-cta {
+    background: var(--interactive-accent);
+    color: var(--text-on-accent, #fff);
+    border-color: var(--interactive-accent);
+}
+
+
 
 .data-table {
     width: 100%;
