@@ -138,6 +138,8 @@ export class ObjectProperty extends Property{
         if (values && values.length){
             for (let [index, row] of values.entries()) {
                 property.static = isStatic;
+                // Contexte d'entrée pour les conditions $entry des pickers
+                (property as any).entryContext = row;
                 let display = property.fillDisplay(row[property.name],
                     async (value : any ) => await this.updateObject(values, async (value) => await classe.updatePropertyValue(this.name, value), index, property, value));
                 
@@ -395,6 +397,8 @@ export class ObjectProperty extends Property{
                 const row = document.createElement("tr");
                 Object.values(this.properties).forEach(property => {
                     const td = document.createElement("td");
+                    // Contexte d'entrée pour les conditions $entry des pickers
+                    (property as any).entryContext = objects;
                     td.appendChild(property.fillDisplay(objects[property.name],
                         async (value : any) => await this.updateObject(values, update, index, property, value)));
                     row.appendChild(td);
@@ -563,6 +567,8 @@ export class ObjectProperty extends Property{
             
             Object.values(this.properties).forEach(property => {
                 let value = objects[property.name];
+                // Contexte d'entrée pour les conditions $entry des pickers
+                (property as any).entryContext = objects;
                 let propertyContainer = document.createElement("div");
                 propertyContainer.classList.add("metadata-object-property");
 
@@ -709,7 +715,9 @@ export class ObjectProperty extends Property{
         } else {
             // Grille de propriétés par défaut
             Object.values(this.properties).forEach(property => {
-            let value = objects[property.name]
+            let value = objects[property.name];
+            // Contexte d'entrée pour les conditions $entry des pickers
+            (property as any).entryContext = objects;
             let propertyContainer = document.createElement("div");
             propertyContainer.classList.add("metadata-object-property");
 

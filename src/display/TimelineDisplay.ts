@@ -92,6 +92,32 @@ export interface TimelineItem {
     groupOpenTab?: string;
     /** Sources additionnelles fusionnées dans la timeline */
     sources?: TimelineSourceConfig[];
+    /**
+     * Cibles d'ajout explicites du bouton + : fiches résolues depuis
+     * des liens listés dans une propriété de la fiche courante (ex:
+     * clients.contacts d'une Action). Sans cela, les cibles sont les
+     * sources éditables + le journal local.
+     */
+    targets?: TimelineTargetConfig[];
+}
+
+export interface TimelineTargetConfig {
+    /**
+     * Chemin dans la fiche courante listant des liens vers des fiches
+     * (ex: "clients.contacts" — les contacts de chaque entrée clients)
+     */
+    fromProperty: string;
+    /** ObjectProperty de la fiche cible où écrire (défaut : property de l'item) */
+    property?: string;
+    /**
+     * Valeurs initiales des nouvelles entrées écrites chez la cible ;
+     * "$current" dans une valeur est remplacé par le nom de la fiche
+     * courante (ex: { action: "[[$current]]" } lie la nouvelle entrée
+     * à l'action)
+     */
+    addTemplate?: Record<string, any>;
+    /** Libellé de la cible dans le menu (défaut : nom de la fiche) */
+    label?: string;
 }
 
 interface TimelineRow {
@@ -116,6 +142,11 @@ interface EditableTarget {
     values?: any[];
     /** Écriture du journal ciblé */
     update?: (value: any) => Promise<void>;
+    /**
+     * Valeurs initiales des nouvelles entrées chez cette cible
+     * (fusionnées dans le template de l'envoi groupé)
+     */
+    addTemplate?: Record<string, any>;
     add: () => Promise<void>;
 }
 
@@ -317,6 +348,40 @@ export class TimelineDisplay {
                 for (const instance of fiches) {
                     rows.push(await this.buildInstanceRow(instance, source, columns, sortProperty));
                 }
+            }
+        }
+
+        // Cibles d'ajout explicites (item.targets) : fiches listées par
+        // une propriété de la fiche courante (ex: clients.contacts d'une
+        // Action). Écriture chez la cible avec addTemplate (le lien
+        // action est posé sur la nouvelle entrée pour qu'elle apparaisse
+        // dans la timeline filtrée par entryConditions).
+        for (const targetConfig of item.targets ?? []) {
+            const targetFiches = await this.resolveTargetsFromProperty(targetConfig.fromProperty);
+            for (const fiche of targetFiches) {
+                const targetProperty = targetConfig.property ?? item.property;
+                const def = fiche.getProperty?.(targetProperty) ?? this.objectProperty;
+                let targetValues = await fiche.getPropertyValue?.(targetProperty);
+                if (typeof targetValues === 'string') {
+                    try { targetValues = JSON.parse(targetValues); } catch { targetValues = []; }
+                }
+                if (!Array.isArray(targetValues)) { targetValues = []; }
+                const targetUpdate = async (newValues: any) => {
+                    await fiche.updatePropertyValue?.(targetProperty, newValues);
+                };
+                const addTemplate = this.resolveTemplateValues(targetConfig.addTemplate);
+                targets.push({
+                    label: targetConfig.label ?? fiche.getName?.() ?? '',
+                    fiche,
+                    def,
+                    values: targetValues,
+                    update: targetUpdate,
+                    addTemplate,
+                    add: async () => {
+                        await def.addProperty(targetValues, targetUpdate, undefined as any, addTemplate);
+                        await this.rerender(item, update, container, { fiches: [fiche] });
+                    }
+                });
             }
         }
 
@@ -834,7 +899,10 @@ export class TimelineDisplay {
             const priority: { local: boolean; fiches: any[] } = { local: false, fiches: [] };
             for (const target of checked) {
                 try {
-                    await target.def!.addProperty(target.values, target.update, undefined as any, template);
+                    // addTemplate de la cible (ex: lien action) fusionné
+                    // avec les champs partagés de la modale
+                    const mergedTemplate = { ...(target.addTemplate ?? {}), ...template };
+                    await target.def!.addProperty(target.values, target.update, undefined as any, mergedTemplate);
                     if (target.fiche) { priority.fiches.push(target.fiche); }
                     else { priority.local = true; }
                 } catch (err) {
@@ -854,6 +922,59 @@ export class TimelineDisplay {
      * Lien cliquable vers le fichier d'une instance dérivée (même mécanique
      * que la colonne _fileName de DynamicTable).
      */
+    /**
+     * Résout les fiches cibles listées par un chemin de la fiche courante
+     * (ex: "clients.contacts" — les liens contacts de chaque entrée
+     * clients). Dédoublonnées par chemin, liens cassés ignorés.
+     */
+    private async resolveTargetsFromProperty(path: string): Promise<any[]> {
+        const parts = path.split('.');
+        const base = await this.context?.getPropertyValue?.(parts[0]);
+        const leafParts = parts.slice(1);
+        const links: string[] = [];
+        const collect = (value: any) => {
+            if (typeof value === 'string') {
+                if (value.trim()) { links.push(value.trim()); }
+            } else if (Array.isArray(value)) {
+                value.forEach(collect);
+            } else if (value && typeof value === 'object' && leafParts.length) {
+                let nested: any = value;
+                for (const key of leafParts) { nested = nested?.[key]; }
+                collect(nested);
+            }
+        };
+        collect(base);
+
+        const fiches: any[] = [];
+        const seen = new Set<string>();
+        for (const link of links) {
+            const fiche = await this.vault?.getFromLink?.(link);
+            const key = fiche?.getPath?.() ?? link;
+            if (fiche && !seen.has(key)) {
+                seen.add(key);
+                fiches.push(fiche);
+            }
+        }
+        return fiches;
+    }
+
+    /**
+     * Valeurs initiales d'une nouvelle entrée : "$current" dans une valeur
+     * est remplacé par le nom de la fiche courante (ex: "[[$current]]"
+     * devient "[[Nom de l'action]]").
+     */
+    private resolveTemplateValues(template?: Record<string, any>): Record<string, any> | undefined {
+        if (!template) { return undefined; }
+        const currentName = this.context?.getName?.() ?? '';
+        const resolved: Record<string, any> = {};
+        for (const [key, value] of Object.entries(template)) {
+            resolved[key] = typeof value === 'string'
+                ? value.replace('$current', currentName)
+                : value;
+        }
+        return resolved;
+    }
+
     /**
      * Conditions par entrée d'un journal source. `$current` (comme le
      * filtre des tables) compare par containment insensible à la casse

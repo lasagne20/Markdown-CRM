@@ -187,8 +187,10 @@ export class MultiFileProperty extends ObjectProperty {
         const classesToSelect = await this.vault.getExtendedClasses(this.classes);
         
         // Create validation function from conditions if they exist
+        // ($entry.<propriete> résolu sur l'entrée ObjectProperty en cours
+        // d'édition, posée par ObjectProperty au rendu)
         const validationFunction = this.conditions && this.conditions.length > 0
-            ? this.vault.conditionManager.createValidationFunction(this.conditions, currentDocument)
+            ? this.vault.conditionManager.createValidationFunction(this.conditions, currentDocument, (this as any).entryContext)
             : undefined;
         
         const newFiles = await this.vault.app.selectMultipleFile(this.vault, classesToSelect, { 

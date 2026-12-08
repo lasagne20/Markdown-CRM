@@ -185,8 +185,10 @@ export class FileProperty extends LinkProperty{
         const classesToSelect = await this.vault.getExtendedClasses(this.classes);
 
         // Create validation function from conditions if they exist
+        // ($entry.<propriete> résolu sur l'entrée ObjectProperty en cours
+        // d'édition, posée par ObjectProperty au rendu)
         const validationFunction = this.conditions && this.conditions.length > 0
-            ? this.vault.conditionManager.createValidationFunction(this.conditions, currentDocument)
+            ? this.vault.conditionManager.createValidationFunction(this.conditions, currentDocument, (this as any).entryContext)
             : undefined;
 
         let selectedFileObj = await this.vault.app.selectFile(this.vault, classesToSelect, {

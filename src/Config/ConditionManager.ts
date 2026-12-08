@@ -191,8 +191,11 @@ export class ConditionManager {
     /**
      * Evaluate a single condition against an instance
      * @param currentDocument The current document context (used for DirectLinkCondition and 'current' value)
+     * @param entryContext The ObjectProperty entry being edited (enables
+     *        "$entry.<propriete>" values — ex: le picker contacts d'une
+     *        entrée clients filtré par le client de cette même entrée)
      */
-    async evaluateCondition(condition: Condition, instance: Classe, currentDocument?: Classe): Promise<boolean> {
+    async evaluateCondition(condition: Condition, instance: Classe, currentDocument?: Classe, entryContext?: any): Promise<boolean> {
         // Check if this is a DirectLinkCondition
         if ('conditionType' in condition && condition.conditionType === 'directLink') {
             const result = await this.evaluateDirectLinkCondition(condition, instance, currentDocument);
@@ -214,7 +217,7 @@ export class ConditionManager {
         // Otherwise, it's a PropertyCondition
         const propertyCondition = condition as PropertyCondition;
         const propertyValue = await this.getPropertyValue(instance, propertyCondition.property);
-        const resolveValue = this.createResolveFunction(currentDocument);
+        const resolveValue = this.createResolveFunction(currentDocument, entryContext);
 
         let result: boolean;
 
@@ -258,11 +261,11 @@ export class ConditionManager {
                 break;
 
             case 'contains':
-                result = this.handleContainsLogic(propertyValue, propertyCondition.value, currentDocument);
+                result = this.handleContainsLogic(propertyValue, propertyCondition.value, currentDocument, false, entryContext);
                 break;
 
             case 'notContains':
-                result = this.handleContainsLogic(propertyValue, propertyCondition.value, currentDocument, true);
+                result = this.handleContainsLogic(propertyValue, propertyCondition.value, currentDocument, true, entryContext);
                 break;
 
             case 'greaterThan':
@@ -327,10 +330,25 @@ export class ConditionManager {
     }
 
     /**
-     * Create a resolve function for transforming values
+     * Create a resolve function for transforming values.
+     * Values "$entry.<propriete>" are read on the ObjectProperty entry
+     * being edited (entryContext) ; "current"/"$current" on the current
+     * document.
      */
-    private createResolveFunction(currentDocument?: Classe): (value: any) => any {
+    private createResolveFunction(currentDocument?: Classe, entryContext?: any): (value: any) => any {
         return (value: any): any => {
+            if (typeof value === 'string' && value.startsWith('$entry.')) {
+                if (!entryContext || typeof entryContext !== 'object') {
+                    console.warn(`Condition uses "${value}" but no ObjectProperty entry context was provided`);
+                    return null;
+                }
+                const entryPath = value.slice('$entry.'.length);
+                let entryValue: any = entryContext;
+                for (const key of entryPath.split('.')) {
+                    entryValue = entryValue?.[key];
+                }
+                return entryValue ?? null;
+            }
             if (this.isCurrentValue(value)) {
                 if (!currentDocument) {
                     console.warn(`Condition uses "${value}" but no currentDocument was provided`);
@@ -373,8 +391,8 @@ export class ConditionManager {
             .toLowerCase();
     }
 
-    private handleContainsLogic(propertyValue: any, conditionValue: any, currentDocument?: Classe, negate: boolean = false): boolean {
-        const resolveValue = this.createResolveFunction(currentDocument);
+    private handleContainsLogic(propertyValue: any, conditionValue: any, currentDocument?: Classe, negate: boolean = false, entryContext?: any): boolean {
+        const resolveValue = this.createResolveFunction(currentDocument, entryContext);
         const resolvedValue = resolveValue(conditionValue);
 
         if (typeof propertyValue === 'string') {
@@ -850,14 +868,14 @@ export class ConditionManager {
      * Evaluate multiple conditions with AND logic
      * @param currentDocument The current document context (used for DirectLinkCondition)
      */
-    async evaluateConditions(conditions: Condition[], instance: Classe, currentDocument?: Classe): Promise<boolean> {
+    async evaluateConditions(conditions: Condition[], instance: Classe, currentDocument?: Classe, entryContext?: any): Promise<boolean> {
         if (!conditions || conditions.length === 0) {
             return true; // No conditions means always true
         }
 
         // All conditions must be true (AND logic)
         for (const condition of conditions) {
-            const result = await this.evaluateCondition(condition, instance, currentDocument);
+            const result = await this.evaluateCondition(condition, instance, currentDocument, entryContext);
             if (!result) {
                 return false;
             }
@@ -1132,9 +1150,9 @@ export class ConditionManager {
      * @param currentDocument Optional current document for DirectLinkCondition evaluation and 'current' value resolution
      * @returns An async function that takes a Classe and returns true if it passes all conditions
      */
-    createValidationFunction(conditions: Condition[], currentDocument?: Classe): (instance: Classe) => Promise<boolean> {
+    createValidationFunction(conditions: Condition[], currentDocument?: Classe, entryContext?: any): (instance: Classe) => Promise<boolean> {
         return async (instance: Classe): Promise<boolean> => {
-            return await this.evaluateConditions(conditions, instance, currentDocument);
+            return await this.evaluateConditions(conditions, instance, currentDocument, entryContext);
         };
     }
 
