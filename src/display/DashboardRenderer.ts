@@ -48,7 +48,7 @@ export class DashboardRenderer {
             return;
         }
 
-        const renderer = new DisplayRenderer(this.vault, {}, {});
+        const renderer = new DisplayRenderer(this.vault, {}, {}, undefined, { inline: true });
         try {
             await renderer.renderDisplayItems(container, items);
         } catch (error) {

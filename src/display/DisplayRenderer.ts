@@ -31,17 +31,26 @@ export class DisplayRenderer {
     private subscribedToPropertyChanges = false;
 
     constructor(
-        vault: Vault, 
-        properties: { [key: string]: Property }, 
+        vault: Vault,
+        properties: { [key: string]: Property },
         context: any,
-        updateCallback?: (propertyName: string, value: any) => Promise<void>
+        updateCallback?: (propertyName: string, value: any) => Promise<void>,
+        options?: { inline?: boolean }
     ) {
         this.vault = vault;
         this.properties = properties;
         this.context = context;
         this.updateCallback = updateCallback;
+        this.inline = options?.inline ?? false;
         this.propertyNavigator = new PropertyNavigator(vault, context, properties, updateCallback);
     }
+
+    /**
+     * Rendu d'un bloc crm-display inline (note libre) : true = les tables
+     * affichent un bouton d'export CSV visible ; sur les fiches (false),
+     * l'export se fait au clic droit sur la table.
+     */
+    private inline: boolean;
 
     async renderDisplayItems(container: HTMLElement, items: DisplayItem[]): Promise<void> {
         this.subscribeToPropertyChanges();
@@ -551,7 +560,7 @@ export class DisplayRenderer {
         };
 
         const dynamicTable = new DynamicTable(files, tableConfig, this.vault, currentInstance);
-        const tableElement = await dynamicTable.getContainer();
+        const tableElement = await dynamicTable.getContainer(this.inline);
         container.appendChild(tableElement);
 
         return container;

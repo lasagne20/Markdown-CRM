@@ -73,16 +73,28 @@ export class DynamicTable {
 
     /**
      * Conteneur complet : barre d'export + table. Utilisé par le rendu des
-     * display items (fiches et blocs crm-display) ; getTable() nu reste
-     * disponible pour les tests.
+     * display items ; getTable() nu reste disponible pour les tests.
+     *
+     * @param showExportButton true (blocs crm-display inline) : bouton
+     * visible au-dessus de la table. false (tables des fiches) : pas de
+     * bouton — l'export se fait au clic droit sur la table.
      */
-    public getContainer(): HTMLElement {
+    public getContainer(showExportButton: boolean = true): HTMLElement {
         const wrapper = document.createElement('div');
         wrapper.classList.add('dynamic-table-wrapper');
-        const bar = document.createElement('div');
-        bar.classList.add('table-export-bar');
-        bar.appendChild(this.createExportButton());
-        wrapper.appendChild(bar);
+        if (showExportButton) {
+            const bar = document.createElement('div');
+            bar.classList.add('table-export-bar');
+            bar.appendChild(this.createExportButton());
+            wrapper.appendChild(bar);
+        } else {
+            // Table de fiche : clic droit = export CSV (le menu natif
+            // est remplacé — la table n'offre pas de copie de cellule)
+            this.table.addEventListener('contextmenu', (event) => {
+                event.preventDefault();
+                void this.exportCsv();
+            });
+        }
         wrapper.appendChild(this.table);
         return wrapper;
     }

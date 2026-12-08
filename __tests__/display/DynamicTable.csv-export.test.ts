@@ -100,6 +100,34 @@ describe('DynamicTable - export CSV', () => {
         expect(container.querySelector('table')).not.toBeNull();
     });
 
+    test('mode inline (getContainer(true)) : bouton d\'export affiché', async () => {
+        const table = new DynamicTable(makeFiles() as any, { columns: [...columns] as any }, mockVault as unknown as Vault);
+        await new Promise(resolve => setTimeout(resolve, 20));
+
+        const container = table.getContainer(true);
+        expect(container.querySelector('.table-export-button')).not.toBeNull();
+    });
+
+    test('mode fiche (getContainer(false)) : pas de bouton, export au clic droit', async () => {
+        const table = new DynamicTable(makeFiles() as any, {
+            columns: [...columns] as any, title: 'Personnes liées'
+        }, mockVault as unknown as Vault);
+        await new Promise(resolve => setTimeout(resolve, 20));
+
+        const container = table.getContainer(false);
+        expect(container.querySelector('.table-export-button')).toBeNull();
+
+        // Clic droit sur la table -> export CSV
+        const tableEl = container.querySelector('table') as HTMLElement;
+        tableEl.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+        await new Promise(resolve => setTimeout(resolve, 50));
+
+        expect(mockVault.app.createFile).toHaveBeenCalledTimes(1);
+        const [path] = mockVault.app.createFile.mock.calls[0];
+        expect(path.endsWith('.csv')).toBe(true);
+        expect(mockVault.app.sendNotice).toHaveBeenCalled();
+    });
+
     test('clic sur le bouton : CSV écrit dans Exports/ avec notice', async () => {
         const table = new DynamicTable(makeFiles() as any, {
             columns: [...columns] as any, title: 'Personnes liées'
