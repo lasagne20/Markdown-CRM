@@ -167,9 +167,13 @@ describe('TimelineDisplay - lignes dérivées (mapping, style, lien, rowClass)',
         expect(derived.classList.contains('timeline-derived-row')).toBe(true);
     });
 
-    test("description : cellule vide sans mapping ni default sur la fiche", async () => {
+    test("description : cellule totalement vide (aucun widget) sans valeur", async () => {
         const row = await renderAndGetDerivedRow();
         const cells = [...row.querySelectorAll('td')];
+        // pas de widget rendu pour une valeur vide : cellule nue
+        expect(cells[4].querySelector('.mock-fill-description')).toBeNull();
         expect(cells[4].textContent).toBe('');
+        // le fillDisplay de description n'a jamais été appelé
+        expect(objectProperty.properties.description.fillDisplay).not.toHaveBeenCalled();
     });
 });

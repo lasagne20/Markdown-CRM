@@ -388,7 +388,10 @@ export class TimelineDisplay {
                     display = subDef.getDefaultValue();
                 }
                 if (display == null) { display = ''; }
-                if (col.property === source.nameColumn) {
+                if (display === '' && col.property !== source.nameColumn) {
+                    // Valeur vide sur une ligne en lecture seule : cellule
+                    // nue, pas de widget (input vide, icône orpheline)
+                } else if (col.property === source.nameColumn) {
                     // Colonne dédiée au lien vers la fiche : texte = valeur
                     // résolue si présente, sinon nom de la fiche
                     const link = this.createFileLink(instance);
