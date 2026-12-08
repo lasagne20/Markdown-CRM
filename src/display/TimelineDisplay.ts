@@ -350,11 +350,11 @@ export class TimelineDisplay {
     /**
      * Ligne d'une fiche dérivée (source sans property) : lecture seule.
      * Valeurs lues via getPropertyValue (+ repli read pour les dérivées),
-     * remappées via mapping, valeurs fixes via defaults ; cellules
-     * rendues avec les widgets des sous-propriétés du journal local
-     * (fillDisplay lecture seule) pour un visuel identique aux suivis.
-     * nameColumn : lien vers la fiche, texte = valeur résolue si
-     * présente, sinon nom de la fiche.
+     * remappées via mapping, valeurs fixes via defaults, repli sur le
+     * defaultValue de la sous-propriété locale (ex: defaultCommercial) ;
+     * cellules rendues avec les widgets des sous-propriétés du journal
+     * local (fillDisplay en mode statique) pour un visuel identique aux
+     * suivis. _source : lien vers la fiche, texte = label sinon nom.
      */
     private async buildInstanceRow(
         instance: any,
@@ -370,25 +370,42 @@ export class TimelineDisplay {
         for (const col of columns) {
             const td = document.createElement('td');
             if (col.property === '_source') {
-                td.textContent = source.label ?? source.class ?? '';
+                // Lien vers la fiche dérivée (cohérent avec les sources
+                // ObjectProperty, où _source pointe vers la fiche)
+                const link = this.createFileLink(instance);
+                if (source.label) { link.textContent = source.label; }
+                td.appendChild(link);
             } else if (col.property === '_name') {
                 td.appendChild(this.createFileLink(instance));
             } else {
                 const readProperty = source.mapping?.[col.property] ?? col.property;
                 const value = await this.readInstanceValue(instance, readProperty);
-                const display = value ?? source.defaults?.[col.property] ?? '';
+                const subDef = this.objectProperty.properties?.[col.property];
+                let display = value ?? source.defaults?.[col.property];
+                if (display == null && subDef?.getDefaultValue) {
+                    // Repli sur le defaultValue de la sous-propriété
+                    // (defaultCommercial, defaultAnimateur...)
+                    display = subDef.getDefaultValue();
+                }
+                if (display == null) { display = ''; }
                 if (col.property === source.nameColumn) {
+                    // Colonne dédiée au lien vers la fiche : texte = valeur
+                    // résolue si présente, sinon nom de la fiche
                     const link = this.createFileLink(instance);
                     if (display !== '') { link.textContent = this.formatLinkText(display); }
                     td.appendChild(link);
-                } else {
-                    const subDef = this.objectProperty.properties?.[col.property];
-                    if (subDef?.fillDisplay) {
-                        // Lecture seule : mêmes widgets que les suivis, update no-op
+                } else if (subDef?.fillDisplay) {
+                    // Lecture seule : mêmes widgets que les suivis, update
+                    // no-op, flag static posé le temps du rendu
+                    const wasStatic = subDef.static;
+                    subDef.static = true;
+                    try {
                         td.appendChild(subDef.fillDisplay(display, async () => {}));
-                    } else {
-                        td.textContent = this.formatLinkText(display);
+                    } finally {
+                        subDef.static = wasStatic;
                     }
+                } else {
+                    td.textContent = this.formatLinkText(display);
                 }
             }
             row.appendChild(td);
