@@ -50,6 +50,14 @@ export interface TimelineSourceConfig {
     defaults?: Record<string, any>;
     /** Classe CSS des lignes de la source (défaut : timeline-derived-row) */
     rowClass?: string;
+    /**
+     * Conditions par ENTRÉE du journal (ex: la timeline d'une action ne
+     * montre que les entrées de suivie dont le champ action pointe vers
+     * l'action courante). Les lignes filtrées sont en lecture seule :
+     * le write-back écrirait le tableau filtré chez la fiche source et
+     * détruirait ses autres entrées.
+     */
+    entryConditions?: { property: string; type?: string; value: string }[];
 }
 
 export interface TimelineColumnConfig {
@@ -239,6 +247,10 @@ export class TimelineDisplay {
                 )
                 : [this.context];
             if (source.property) {
+                // Source filtrée par entrées : lecture seule (le write-back
+                // écrirait le tableau filtré chez la fiche, détruisant ses
+                // autres entrées) — pas de cible d'ajout, update no-op
+                const entryFiltered = !!(source.entryConditions && source.entryConditions.length);
                 // Entrées d'ObjectProperty d'autres fiches : éditables, write-back
                 for (const fiche of fiches) {
                     const def = fiche.getProperty?.(source.property) ?? this.objectProperty;
@@ -247,22 +259,31 @@ export class TimelineDisplay {
                         try { theirValues = JSON.parse(theirValues); } catch { theirValues = []; }
                     }
                     if (!Array.isArray(theirValues)) { theirValues = []; }
-                    const theirUpdate = async (newValues: any) => {
-                        await fiche.updatePropertyValue?.(source.property!, newValues);
-                    };
-                    targets.push({
-                        label: fiche.getName?.() ?? '',
-                        fiche,
-                        def,
-                        values: theirValues,
-                        update: theirUpdate,
-                        add: async () => {
-                            await def.addProperty(theirValues, theirUpdate, undefined as any);
-                            // Priorité à la fiche ciblée : la nouvelle ligne
-                            // reste en haut même à date égale
-                            await this.rerender(item, update, container, { fiches: [fiche] });
-                        }
-                    });
+                    if (entryFiltered) {
+                        theirValues = (theirValues as any[]).filter(
+                            (entry: any) => this.matchesEntryConditions(entry, source.entryConditions!)
+                        );
+                    }
+                    const theirUpdate = entryFiltered
+                        ? async () => {}
+                        : async (newValues: any) => {
+                            await fiche.updatePropertyValue?.(source.property!, newValues);
+                        };
+                    if (!entryFiltered) {
+                        targets.push({
+                            label: fiche.getName?.() ?? '',
+                            fiche,
+                            def,
+                            values: theirValues,
+                            update: theirUpdate,
+                            add: async () => {
+                                await def.addProperty(theirValues, theirUpdate, undefined as any);
+                                // Priorité à la fiche ciblée : la nouvelle ligne
+                                // reste en haut même à date égale
+                                await this.rerender(item, update, container, { fiches: [fiche] });
+                            }
+                        });
+                    }
                     const sourceRank = priority?.fiches?.includes(fiche) ? 0 : 1;
                     (theirValues as any[]).forEach((entry: any, index: number) => {
                         const groupId = entry?.groupId;
@@ -273,7 +294,8 @@ export class TimelineDisplay {
                             parentFiche: fiche,
                             sourceLabel: source.label ?? '',
                             onWrite: () => this.rerender(item, update, container),
-                            groupMap
+                            groupMap,
+                            readOnly: entryFiltered
                         });
                         if (built) {
                             rows.push({
@@ -401,7 +423,7 @@ export class TimelineDisplay {
         theirValues: any[],
         theirUpdate: (value: any) => Promise<void>,
         columns: TimelineColumnConfig[],
-        opts: { def: any; parentFiche: any; sourceLabel: string; onWrite: () => Promise<void>; groupMap?: Map<string, GroupMember[]> }
+        opts: { def: any; parentFiche: any; sourceLabel: string; onWrite: () => Promise<void>; groupMap?: Map<string, GroupMember[]>; readOnly?: boolean }
     ): { element: HTMLTableRowElement; sourceTd: HTMLTableCellElement | null } {
         const row = document.createElement('tr');
         let sourceTd: HTMLTableCellElement | null = null;
@@ -420,10 +442,22 @@ export class TimelineDisplay {
                 const subDef = opts.def?.properties?.[col.property]
                     ?? this.objectProperty.properties?.[col.property];
                 if (subDef?.fillDisplay) {
-                    td.appendChild(subDef.fillDisplay(
-                        entry?.[col.property],
-                        async (value: any) => await opts.def.updateObject(theirValues, theirUpdate, index, subDef, value)
-                    ));
+                    if (opts.readOnly) {
+                        // Ligne filtrée par entryConditions : lecture seule
+                        // (update no-op, flag static le temps du rendu)
+                        const wasStatic = subDef.static;
+                        subDef.static = true;
+                        try {
+                            td.appendChild(subDef.fillDisplay(entry?.[col.property], async () => {}));
+                        } finally {
+                            subDef.static = wasStatic;
+                        }
+                    } else {
+                        td.appendChild(subDef.fillDisplay(
+                            entry?.[col.property],
+                            async (value: any) => await opts.def.updateObject(theirValues, theirUpdate, index, subDef, value)
+                        ));
+                    }
                 } else {
                     td.textContent = entry?.[col.property] ?? '';
                 }
@@ -432,6 +466,12 @@ export class TimelineDisplay {
         }
         const tdDelete = document.createElement('td');
         tdDelete.classList.add('metadata-object-delete-cell');
+        if (opts.readOnly) {
+            // Lecture seule : pas de suppression (l'index correspond au
+            // tableau filtré, pas au journal complet de la fiche)
+            row.appendChild(tdDelete);
+            return { element: row, sourceTd };
+        }
         // Bouton de suppression construit ici (mêmes icône/classes que
         // l'ObjectProperty) : removeProperty sans conteneur (pas de
         // reloadObjects dans la timeline), puis re-render complet
@@ -814,6 +854,31 @@ export class TimelineDisplay {
      * Lien cliquable vers le fichier d'une instance dérivée (même mécanique
      * que la colonne _fileName de DynamicTable).
      */
+    /**
+     * Conditions par entrée d'un journal source. `$current` (comme le
+     * filtre des tables) compare par containment insensible à la casse
+     * avec le nom de la fiche courante — l'entrée `action: "[[Nom]]"`
+     * contient le nom de l'action courante.
+     */
+    private matchesEntryConditions(entry: any, conditions: { property: string; type?: string; value: string }[]): boolean {
+        for (const condition of conditions) {
+            const raw = entry?.[condition.property];
+            const itemValue = raw == null ? '' : String(raw).toLowerCase();
+            const target = String(condition.value ?? '');
+            let matches: boolean;
+            if (target.toLowerCase() === '$current') {
+                const name = String(this.context?.getName?.() ?? '').toLowerCase().replace(/\.md$/i, '');
+                matches = name !== '' && itemValue.includes(name);
+            } else if (condition.type === 'contains') {
+                matches = itemValue.includes(target.toLowerCase());
+            } else {
+                matches = itemValue === target.toLowerCase();
+            }
+            if (!matches) { return false; }
+        }
+        return true;
+    }
+
     /**
      * Lien cliquable vers le fichier d'une instance (même mécanique
      * que la colonne _fileName de DynamicTable). tab : onglet à activer
