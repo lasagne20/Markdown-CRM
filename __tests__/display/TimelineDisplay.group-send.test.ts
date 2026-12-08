@@ -276,4 +276,62 @@ describe('TimelineDisplay - envoi groupé de suivi', () => {
         expect(institutionStore.suivie).toHaveLength(0);
         expect(marieStore.suivie).toHaveLength(1);
     });
+
+    test("PLANTE : groupDisplay names - les noms du groupe empilés cliquables, sans badge", async () => {
+        const GROUP = 'grp-names';
+        institutionStore.suivie = [{ date: TODAY, type: 'Email', description: 'Newsletter', groupId: GROUP }];
+        marieStore.suivie = [{ date: TODAY, type: 'Email', description: 'Newsletter', groupId: GROUP }];
+        paulineStore.suivie = [{ date: TODAY, type: 'Email', description: 'Newsletter', groupId: GROUP }];
+
+        const namesItem: TimelineItem = {
+            ...item,
+            groupDisplay: 'names',
+            groupOpenTab: 'Suivie'
+        };
+        const el = await display.render(namesItem, institutionStore.suivie, localUpdate);
+        const rows = [...el.querySelectorAll('table tr')].slice(1) as HTMLTableRowElement[];
+        expect(rows).toHaveLength(3);
+
+        // chaque ligne groupée : liste des noms empilés, pas de badge
+        for (const row of rows) {
+            const names = row.querySelector('.timeline-group-names') as HTMLElement;
+            expect(names).not.toBeNull();
+            expect(row.querySelector('.timeline-group-badge')).toBeNull();
+            const links = [...names.querySelectorAll('a.file-link')] as HTMLAnchorElement[];
+            expect(links.map((l) => l.textContent)).toEqual(['Accueil', 'Marie Cucivet', 'Pauline Fleurent']);
+        }
+    });
+
+    test("PLANTE : clic sur un nom du groupe ouvre la fiche du contact directement sur l'onglet Suivie", async () => {
+        const GROUP = 'grp-open';
+        institutionStore.suivie = [{ date: TODAY, type: 'Email', description: 'Newsletter', groupId: GROUP }];
+        marieStore.suivie = [{ date: TODAY, type: 'Email', description: 'Newsletter', groupId: GROUP }];
+
+        const namesItem: TimelineItem = {
+            ...item,
+            groupDisplay: 'names',
+            groupOpenTab: 'Suivie'
+        };
+        const el = await display.render(namesItem, institutionStore.suivie, localUpdate);
+        const rows = [...el.querySelectorAll('table tr')].slice(1) as HTMLTableRowElement[];
+        const names = rows[0].querySelector('.timeline-group-names') as HTMLElement;
+        const marieLink = ([...names.querySelectorAll('a.file-link')] as HTMLAnchorElement[])
+            .find((l) => l.textContent === 'Marie Cucivet')!;
+        marieLink.onclick?.(new MouseEvent('click') as any);
+        await new Promise(r => setTimeout(r, 10));
+
+        // ouverture de la fiche de Marie AVEC l'onglet Suivie
+        expect(vault.app.open).toHaveBeenCalledWith('Pers/Marie.md', false, { tab: 'Suivie' });
+    });
+
+    test("sans groupDisplay, le badge reste le comportement par défaut", async () => {
+        const GROUP = 'grp-default';
+        institutionStore.suivie = [{ date: TODAY, type: 'Email', description: 'Newsletter', groupId: GROUP }];
+        marieStore.suivie = [{ date: TODAY, type: 'Email', description: 'Newsletter', groupId: GROUP }];
+
+        const el = await display.render(item, institutionStore.suivie, localUpdate);
+        const rows = [...el.querySelectorAll('table tr')].slice(1) as HTMLTableRowElement[];
+        expect(rows.filter((r) => r.querySelector('.timeline-group-badge'))).toHaveLength(2);
+        expect(rows[0].querySelector('.timeline-group-names')).toBeNull();
+    });
 });

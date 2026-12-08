@@ -951,6 +951,15 @@ If your plugin does not need CSS, delete this file.
   vertical-align: middle;
 }
 
+/* Timeline display : envoi groupé en noms empilés (groupDisplay: names) */
+.timeline-group-names {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  vertical-align: middle;
+}
+
 /* Timeline display : modale d'envoi groupé (cibles, type,
    description, date partagés entre journaux) */
 .timeline-group-modal {

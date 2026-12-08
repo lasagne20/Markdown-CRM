@@ -72,6 +72,16 @@ export interface TimelineItem {
     sortProperty?: string;
     /** Colonnes affichées ; défaut : toutes les sous-propriétés du journal local */
     columns?: TimelineColumnConfig[];
+    /**
+     * Affichage des envois groupés : badge (icône + nombre, défaut) ou
+     * names (noms des contacts du groupe empilés, cliquables)
+     */
+    groupDisplay?: 'badge' | 'names';
+    /**
+     * Onglet à activer sur la fiche d'un contact du groupe quand on
+     * clique sur son nom (groupDisplay: names) — ex: "Suivie"
+     */
+    groupOpenTab?: string;
     /** Sources additionnelles fusionnées dans la timeline */
     sources?: TimelineSourceConfig[];
 }
@@ -271,10 +281,25 @@ export class TimelineDisplay {
             }
         }
 
-        // Badges d'envoi groupé : chaque ligne d'un groupe de plusieurs
-        // fiches porte un badge (icône + nombre, tooltip des contacts)
+        // Envoi groupé : badge (défaut) ou noms empilés cliquables sur
+        // chaque ligne d'un groupe de plusieurs fiches
         for (const members of groupMap.values()) {
             if (members.length < 2) { continue; }
+            if (item.groupDisplay === 'names') {
+                for (const member of members) {
+                    member.sourceTd.textContent = '';
+                    const names = document.createElement('div');
+                    names.classList.add('timeline-group-names');
+                    for (const groupMember of members) {
+                        const fiche = groupMember.fiche ?? this.context;
+                        const link = this.createFileLink(fiche, item.groupOpenTab);
+                        link.textContent = groupMember.label;
+                        names.appendChild(link);
+                    }
+                    member.sourceTd.appendChild(names);
+                }
+                continue;
+            }
             const names = members.map((m) => m.label).join(', ');
             for (const member of members) {
                 const badge = document.createElement('span');
@@ -768,7 +793,13 @@ export class TimelineDisplay {
      * Lien cliquable vers le fichier d'une instance dérivée (même mécanique
      * que la colonne _fileName de DynamicTable).
      */
-    private createFileLink(instance: any): HTMLElement {
+    /**
+     * Lien cliquable vers le fichier d'une instance (même mécanique
+     * que la colonne _fileName de DynamicTable). tab : onglet à activer
+     * sur la fiche ouverte (ex: "Suivie" pour un contact d'un envoi
+     * groupé).
+     */
+    private createFileLink(instance: any, tab?: string): HTMLElement {
         const link = document.createElement('a');
         const path = instance.getPath?.() ?? '';
         link.textContent = instance.getName?.() ?? path;
@@ -777,7 +808,11 @@ export class TimelineDisplay {
         link.onclick = async (e) => {
             e.preventDefault();
             if (path && this.vault?.app?.open) {
-                await this.vault.app.open(path);
+                if (tab) {
+                    await this.vault.app.open(path, false, { tab });
+                } else {
+                    await this.vault.app.open(path);
+                }
             }
         };
         return link;
