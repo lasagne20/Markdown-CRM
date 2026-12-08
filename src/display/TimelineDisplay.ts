@@ -78,12 +78,20 @@ export interface TimelineItem {
 
 interface TimelineRow {
     date: string | null;
+    /**
+     * Priorité à date égale : 0 = lignes de la cible du dernier ajout
+     * (ou du journal local par défaut), 1 = autres. Le nouvel élément
+     * ajouté reste en haut même si des entrées existent à la même date.
+     */
+    rank: number;
     element: HTMLTableRowElement;
 }
 
 /** Cible du bouton + : où écrire un nouvel élément de suivi */
 interface EditableTarget {
     label: string;
+    /** Fiche propriétaire du journal ciblé ; absent = journal local */
+    fiche?: any;
     add: () => Promise<void>;
 }
 
@@ -97,14 +105,18 @@ export class TimelineDisplay {
 
     /**
      * Construit la table fusionnée.
-     * @param item    Configuration du timeline item
-     * @param values  Entrées actuelles de l'ObjectProperty locale
-     * @param update  Callback d'écriture de la propriété locale
+     * @param item           Configuration du timeline item
+     * @param values         Entrées actuelles de l'ObjectProperty locale
+     * @param update         Callback d'écriture de la propriété locale
+     * @param priorityFiche  Fiche ciblée par le dernier ajout : ses lignes
+     *                       passent en premier à date égale (absent = journal
+     *                       local prioritaire, ordre par défaut)
      */
     async render(
         item: TimelineItem,
         values: any[],
-        update: (value: any) => Promise<void>
+        update: (value: any) => Promise<void>,
+        priorityFiche?: any
     ): Promise<HTMLElement> {
         const localSubProperties: any[] = Object.values(this.objectProperty.properties ?? {});
         const columns: TimelineColumnConfig[] = (item.columns && item.columns.length)
@@ -140,9 +152,11 @@ export class TimelineDisplay {
 
         // 1. Journal local (fichier courant) : lignes éditables, suppression
         //    et édition identiques au rendu "table" de l'ObjectProperty
+        const localRank = priorityFiche == null ? 0 : 1;
         (values ?? []).forEach((entry: any, index: number) => {
             rows.push({
                 date: entry?.[sortProperty] ?? null,
+                rank: localRank,
                 element: this.buildPropertyRow(entry, index, values, update, columns, {
                     def: this.objectProperty,
                     parentFiche: null,
@@ -181,14 +195,19 @@ export class TimelineDisplay {
                     };
                     targets.push({
                         label: fiche.getName?.() ?? '',
+                        fiche,
                         add: async () => {
                             await def.addProperty(theirValues, theirUpdate, undefined as any);
-                            await this.rerender(item, update, container);
+                            // Priorité à la fiche ciblée : la nouvelle ligne
+                            // reste en haut même à date égale
+                            await this.rerender(item, update, container, fiche);
                         }
                     });
+                    const sourceRank = fiche === priorityFiche ? 0 : 1;
                     (theirValues as any[]).forEach((entry: any, index: number) => {
                         rows.push({
                             date: entry?.[sortProperty] ?? null,
+                            rank: sourceRank,
                             element: this.buildPropertyRow(entry, index, theirValues, theirUpdate, columns, {
                                 def,
                                 parentFiche: fiche,
@@ -227,9 +246,10 @@ export class TimelineDisplay {
         // Fusion chronologique : les entrées sans date restent en fin
         const asc = item.sort === 'asc';
         const compare = (a: TimelineRow, b: TimelineRow) => {
-            if (a.date === null && b.date === null) { return 0; }
+            if (a.date === null && b.date === null) { return a.rank - b.rank; }
             if (a.date === null) { return 1; }
             if (b.date === null) { return -1; }
+            if (a.date === b.date) { return a.rank - b.rank; }
             return asc ? a.date.localeCompare(b.date) : b.date.localeCompare(a.date);
         };
         rows.sort(compare).forEach((row) => table.appendChild(row.element));
@@ -246,14 +266,14 @@ export class TimelineDisplay {
      * mode d'affichage standard de la propriété à la place de la
      * timeline fusionnée.
      */
-    private async rerender(item: TimelineItem, update: (value: any) => Promise<void>, container: HTMLElement): Promise<void> {
+    private async rerender(item: TimelineItem, update: (value: any) => Promise<void>, container: HTMLElement, priorityFiche?: any): Promise<void> {
         try {
             let freshValues = await this.context.getPropertyValue?.(item.property);
             if (typeof freshValues === 'string') {
                 try { freshValues = JSON.parse(freshValues); } catch { freshValues = []; }
             }
             if (!Array.isArray(freshValues)) { freshValues = []; }
-            const fresh = await this.render(item, freshValues, update);
+            const fresh = await this.render(item, freshValues, update, priorityFiche);
             container.replaceWith(fresh);
         } catch (error) {
             console.error('Timeline : erreur au re-rendu après écriture', error);
@@ -416,7 +436,7 @@ export class TimelineDisplay {
 
         // Cellule suppression vide : une ligne dérivée ne se supprime pas
         row.appendChild(document.createElement('td'));
-        return { date: date == null ? null : String(date), element: row };
+        return { date: date == null ? null : String(date), rank: 1, element: row };
     }
 
     /**
