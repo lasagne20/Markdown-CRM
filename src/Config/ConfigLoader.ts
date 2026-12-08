@@ -386,7 +386,8 @@ export class ConfigLoader {
 
             case 'FormulaProperty':
                 const formula = config.formula || config.defaultValue || '';
-                return new FormulaProperty(propertyName, this.vault, formula, options);
+                return new FormulaProperty(propertyName, this.vault, formula,
+                    config.children ? { ...options, children: true } : options);
             
             default:
                 console.warn(`Unknown property type: ${config.type}, falling back to Property`);

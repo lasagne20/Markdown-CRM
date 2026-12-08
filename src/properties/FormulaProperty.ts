@@ -8,11 +8,15 @@ export class FormulaProperty extends LinkProperty {
     public formula : string;
     public override type : string = "formula";
     public write : boolean = false;
+    /** children: true — la formule reçoit `enfants`, les valeurs des
+     * propriétés de chaque fiche enfant (smartFilter children). */
+    public children : boolean = false;
 
-    constructor(name : string, vault: Vault, formula: string, args : {icon: string, static?: boolean, write?: boolean, tooltip?: string} = {icon: "", static: true, write: false}) {
+    constructor(name : string, vault: Vault, formula: string, args : {icon: string, static?: boolean, write?: boolean, tooltip?: string, children?: boolean} = {icon: "", static: true, write: false}) {
         super(name, vault, args);
         this.formula = formula;
         this.write = args.write ?? false;
+        this.children = args.children ?? false;
     }
 
     override validate(value: string): string {
@@ -83,14 +87,42 @@ export class FormulaProperty extends LinkProperty {
 
             const getName = () => classe.getName();
 
+            // children: true — chaque fiche enfant devient un objet du
+            // tableau `enfants` : { name, ...valeurs des propriétés }.
+            // La propriété portant le nom de la formule est exclue chez
+            // les enfants pour éviter la récursion.
+            const enfantsData: any[] = [];
+            if (this.children) {
+                const children = await (classe as any).findChildren?.() ?? [];
+                for (const child of children ?? []) {
+                    try {
+                        const childProperties = child.getAllProperties() || {};
+                        const childValues: Record<string, any> = { name: child.getName() };
+                        for (const key of Object.keys(childProperties)) {
+                            if (key !== this.name) {
+                                childValues[key] = await child.getPropertyValue(key);
+                            }
+                        }
+                        enfantsData.push(Object.keys(childValues).reduce((acc: Record<string, any>, key) => {
+                            acc[key.replace(/\s+/g, "")] = childValues[key];
+                            return acc;
+                        }, {} as Record<string, any>));
+                    } catch (childError) {
+                        console.warn(`Formula children: impossible de lire l'enfant`, childError);
+                    }
+                }
+            }
+
             // Identifiants du wrapper : une propriété portant l'un de ces
             // noms ne doit pas être déstructurée en variable (sinon
             // re-déclaration → SyntaxError qui fait échouer toutes les
             // formules de la classe, cf. NameProperty "name" d'Institution).
+            // Avec children, `enfants` est fourni par le wrapper : la
+            // propriété homonyme reste lisible via properties["enfants"].
             // Les clés qui ne sont pas des identifiants JS valides (tirets...)
             // sont aussi exclues de la déstructure : elles restent lisibles
             // via properties["..."].
-            const wrapperReserved = ["vault", "file", "properties"];
+            const wrapperReserved = ["vault", "file", "properties", ...(this.children ? ["enfants"] : [])];
             const identifierRegex = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
             const destructuredKeys = Object.keys(sanitizedProperties).filter(
                 (key) => !wrapperReserved.includes(key) && identifierRegex.test(key)
@@ -99,6 +131,7 @@ export class FormulaProperty extends LinkProperty {
             const formulaContent =
                 `
                     const properties = ${JSON.stringify(sanitizedProperties)};
+                    ${this.children ? `const enfants = ${JSON.stringify(enfantsData)};` : ""}
                     ${destructuredKeys.includes("name") ? "" : `const name = ${JSON.stringify(getName())};`}
                     const { ${destructuredKeys.join(", ")} } = properties;
                     ${this.formula.includes("return") ? "" : "return "}${this.formula};

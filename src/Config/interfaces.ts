@@ -11,6 +11,7 @@ export interface PropertyConfig {
     defaultValue?: any;
     quickSelect?: string[] | string; // Pour DateProperty - boutons de sélection rapide (yesterday, today, tomorrow, next-week), indépendant de defaultValue
     formula?: string; // Pour FormulaProperty
+    children?: boolean; // Pour FormulaProperty - injecte `enfants` (valeurs des propriétés de chaque fiche enfant) dans la formule
     display?: 'object' | 'table' | 'tabs'; // Pour ObjectProperty - mode d'affichage simple
     displayContainer?: DisplayContainer; // Pour ObjectProperty - configuration avancée personnalisée
     static?: boolean; // Pour rendre une propriété non-modifiable
