@@ -41,8 +41,15 @@ export interface TimelineSourceConfig {
     dateProperty?: string;
     /** Colonne où afficher un lien vers la fiche (lignes dérivées) */
     nameColumn?: string;
+    /**
+     * Colonnes lues ailleurs que sur la fiche dérivée : colonne de la
+     * timeline -> propriété de la fiche (ex: interlocuteur: commercial)
+     */
+    mapping?: Record<string, string>;
     /** Valeurs fixes pour les colonnes absentes d'une ligne (lignes dérivées) */
     defaults?: Record<string, any>;
+    /** Classe CSS des lignes de la source (défaut : timeline-derived-row) */
+    rowClass?: string;
 }
 
 export interface TimelineColumnConfig {
@@ -343,8 +350,11 @@ export class TimelineDisplay {
     /**
      * Ligne d'une fiche dérivée (source sans property) : lecture seule.
      * Valeurs lues via getPropertyValue (+ repli read pour les dérivées),
-     * valeurs fixes via defaults, lien vers la fiche dans nameColumn ou
-     * la pseudo-colonne _name.
+     * remappées via mapping, valeurs fixes via defaults ; cellules
+     * rendues avec les widgets des sous-propriétés du journal local
+     * (fillDisplay lecture seule) pour un visuel identique aux suivis.
+     * nameColumn : lien vers la fiche, texte = valeur résolue si
+     * présente, sinon nom de la fiche.
      */
     private async buildInstanceRow(
         instance: any,
@@ -353,7 +363,7 @@ export class TimelineDisplay {
         sortProperty: string
     ): Promise<TimelineRow> {
         const row = document.createElement('tr');
-        row.classList.add('timeline-action-row');
+        row.classList.add(source.rowClass ?? 'timeline-derived-row');
 
         const date = (await this.readInstanceValue(instance, source.dateProperty ?? sortProperty)) ?? null;
 
@@ -361,12 +371,25 @@ export class TimelineDisplay {
             const td = document.createElement('td');
             if (col.property === '_source') {
                 td.textContent = source.label ?? source.class ?? '';
-            } else if (col.property === '_name' || col.property === source.nameColumn) {
+            } else if (col.property === '_name') {
                 td.appendChild(this.createFileLink(instance));
             } else {
-                const value = await this.readInstanceValue(instance, col.property);
+                const readProperty = source.mapping?.[col.property] ?? col.property;
+                const value = await this.readInstanceValue(instance, readProperty);
                 const display = value ?? source.defaults?.[col.property] ?? '';
-                td.textContent = String(display ?? '');
+                if (col.property === source.nameColumn) {
+                    const link = this.createFileLink(instance);
+                    if (display !== '') { link.textContent = this.formatLinkText(display); }
+                    td.appendChild(link);
+                } else {
+                    const subDef = this.objectProperty.properties?.[col.property];
+                    if (subDef?.fillDisplay) {
+                        // Lecture seule : mêmes widgets que les suivis, update no-op
+                        td.appendChild(subDef.fillDisplay(display, async () => {}));
+                    } else {
+                        td.textContent = this.formatLinkText(display);
+                    }
+                }
             }
             row.appendChild(td);
         }
@@ -374,6 +397,22 @@ export class TimelineDisplay {
         // Cellule suppression vide : une ligne dérivée ne se supprime pas
         row.appendChild(document.createElement('td'));
         return { date: date == null ? null : String(date), element: row };
+    }
+
+    /**
+     * Nettoie une valeur pour affichage en texte brut : les valeurs
+     * FileProperty sont stockées en liens wiki ([[fiche]] ou
+     * [[fiche|alias]]) — on affiche le nom (ou l'alias) sans crochets.
+     */
+    private formatLinkText(value: any): string {
+        if (value == null) { return ''; }
+        if (typeof value !== 'string') { return String(value); }
+        const match = value.match(/\[\[([^\]]+)\]\]/);
+        if (match?.[1]) {
+            const inner = match[1];
+            return inner.includes('|') ? inner.split('|').pop()! : inner;
+        }
+        return value;
     }
 
     /**

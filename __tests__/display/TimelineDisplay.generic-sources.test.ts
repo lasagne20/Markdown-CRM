@@ -163,7 +163,7 @@ describe('TimelineDisplay - sources génériques', () => {
         expect(rows[3].cells[4].textContent).toBe('Marie Pierre Cucivet');
 
         // La ligne action est en lecture seule (classe dédiée, pas de bouton)
-        expect(rows[2].classList.contains('timeline-action-row')).toBe(true);
+        expect(rows[2].classList.contains('timeline-derived-row')).toBe(true);
         expect(rows[2].cells[5].querySelector('.metadata-delete-button')).toBeNull();
     });
 

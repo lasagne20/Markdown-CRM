@@ -96,10 +96,10 @@ describe('TimelineDisplay - fusion chronologique', () => {
         // Ordre chronologique desc : 2026-02-01, 2026-01-20 (Action), 2026-01-05, 2025-11-15
         expect(rows[0].cells[0].textContent).toContain('2026-02-01');
         expect(rows[1].cells[0].textContent).toContain('2026-01-20');
-        expect(rows[1].classList.contains('timeline-action-row')).toBe(true);
+        expect(rows[1].classList.contains('timeline-derived-row')).toBe(true);
         expect(rows[2].cells[0].textContent).toContain('2026-01-05');
         expect(rows[3].cells[0].textContent).toContain('2025-11-15');
-        expect(rows[3].classList.contains('timeline-action-row')).toBe(true);
+        expect(rows[3].classList.contains('timeline-derived-row')).toBe(true);
     });
 
     test('PLANTE : ligne action en lecture seule - colonnes type/description (lien cliquable), pas de bouton', async () => {
@@ -116,7 +116,7 @@ describe('TimelineDisplay - fusion chronologique', () => {
 
         const rows = getRows(element);
         const actionRow = rows[0];
-        expect(actionRow.classList.contains('timeline-action-row')).toBe(true);
+        expect(actionRow.classList.contains('timeline-derived-row')).toBe(true);
         // L'ordre des colonnes suit les sous-propriétés : date/interlocuteur/type/description
         expect(actionRow.cells[0].textContent).toBe('2026-01-20');
         expect(actionRow.cells[2].textContent).toBe('Action');
@@ -185,7 +185,7 @@ describe('TimelineDisplay - fusion chronologique', () => {
         // Tri asc : 2025-11-15 (Action) puis 2026-01-05, date nulle TOUJOURS en fin
         expect(rows[0].cells[0].textContent).toBe('2025-11-15');
         expect(rows[1].cells[0].textContent).toContain('2026-01-05');
-        expect(rows[2].classList.contains('timeline-action-row')).toBe(false);
+        expect(rows[2].classList.contains('timeline-derived-row')).toBe(false);
         // defaults configurable (équivalent de l'ancien typeLabel)
         expect(rows[0].cells[2].textContent).toBe('Animation');
     });
@@ -200,7 +200,7 @@ describe('TimelineDisplay - fusion chronologique', () => {
 
         const rows = getRows(element);
         expect(rows).toHaveLength(2);
-        expect(rows[0].classList.contains('timeline-action-row')).toBe(false);
+        expect(rows[0].classList.contains('timeline-derived-row')).toBe(false);
         expect(rows[0].cells[0].textContent).toContain('2026-02-01');
         expect(rows[1].cells[0].textContent).toContain('2025-12-31');
     });

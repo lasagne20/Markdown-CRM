@@ -878,16 +878,20 @@ If your plugin does not need CSS, delete this file.
     color: var(--interactive-accent);
 }
 
-/* Timeline display: lignes dérivées (actions) en lecture seule */
-.metadata-object-table tr.timeline-action-row {
-  background-color: var(--background-primary);
-  font-style: italic;
+/* Timeline display : lignes dérivées (lecture seule) - fond léger par
+   défaut ; rowClass: timeline-action-row = variante mise en évidence */
+.metadata-object-table tr.timeline-derived-row {
+  background-color: rgba(128, 128, 128, 0.06);
 }
+.metadata-object-table tr.timeline-action-row {
+  background-color: rgba(234, 168, 7, 0.14);
+}
+.metadata-object-table tr.timeline-derived-row td a.file-link,
 .metadata-object-table tr.timeline-action-row td a.file-link {
-  font-style: normal;
   text-decoration: none;
   color: var(--link-color);
 }
+.metadata-object-table tr.timeline-derived-row td a.file-link:hover,
 .metadata-object-table tr.timeline-action-row td a.file-link:hover {
   text-decoration: underline;
 }
