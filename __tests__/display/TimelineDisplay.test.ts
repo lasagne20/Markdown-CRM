@@ -2,8 +2,9 @@
  * @jest-environment jsdom
  *
  * Timeline display : fusion chronologique des entries d'une ObjectProperty
- * (journal manuel éditable) et d'instances dérivées (ex: actions réalisées,
- * lecture seule, jamais dupliquées dans la propriété).
+ * (journal manuel éditable) et de sources additionnelles — entrées
+ * d'ObjectProperty d'autres fiches (éditables, write-back) et fiches
+ * dérivées (lecture seule, jamais dupliquées dans la propriété).
  */
 
 import { TimelineDisplay } from '../../src/display/TimelineDisplay';
@@ -29,6 +30,7 @@ const makeObjectProperty = () => ({
         description: makeSubProperty('description', 'Description')
     },
     updateObject: jest.fn(async () => undefined),
+    addProperty: jest.fn(async () => undefined),
     createAddButton: jest.fn(() => {
         const b = document.createElement('button');
         b.className = 'metadata-add-button';
@@ -48,6 +50,17 @@ const makeAction = (name: string, path: string, date: string | null) => ({
     getPropertyValue: async (prop: string) => (prop === 'date' ? date : undefined)
 });
 
+// Source dérivée équivalente à l'ancienne config actions : label, lien vers
+// la fiche dans la colonne description, "Action" dans la colonne type
+const actionSource = (extra: any = {}) => ({
+    class: 'Action',
+    smartFilter: 'children',
+    label: 'Action',
+    nameColumn: 'description',
+    defaults: { type: 'Action' },
+    ...extra
+});
+
 describe('TimelineDisplay - fusion chronologique', () => {
     let objectProperty: any;
     let vault: any;
@@ -56,7 +69,7 @@ describe('TimelineDisplay - fusion chronologique', () => {
 
     beforeEach(() => {
         objectProperty = makeObjectProperty();
-        vault = { app: { open: jest.fn(async () => undefined) } };
+        vault = { app: { open: jest.fn(async () => undefined), setIcon: jest.fn((el: any) => el) } };
         context = {
             name: 'Institution',
             getName: () => 'Ecole de Saint-Clair de la Tour',
@@ -78,13 +91,13 @@ describe('TimelineDisplay - fusion chronologique', () => {
             makeAction('Atelier énergie', 'Actions/Atelier.md', '2026-01-20'),
             makeAction('Atelier milieu aquatique', 'Actions/Aquatique.md', '2025-11-15')
         ];
+        resolveSource = jest.fn(async () => actions);
 
         const display = new TimelineDisplay(objectProperty, vault, context, resolveSource);
         const element = await display.render(
-            { type: 'timeline', property: 'suivie', actions: { source: { class: 'Action', smartFilter: 'children' } } },
+            { type: 'timeline', property: 'suivie', sources: [actionSource()] },
             values,
-            noop,
-            actions
+            noop
         );
 
         const rows = getRows(element);
@@ -99,12 +112,15 @@ describe('TimelineDisplay - fusion chronologique', () => {
     });
 
     test('PLANTE : ligne action en lecture seule - colonnes type/description (lien cliquable), pas de bouton', async () => {
+        resolveSource = jest.fn(async () => [
+            makeAction('Atelier énergie', 'Actions/Atelier.md', '2026-01-20')
+        ]);
+
         const display = new TimelineDisplay(objectProperty, vault, context, resolveSource);
         const element = await display.render(
-            { type: 'timeline', property: 'suivie' } as any,
+            { type: 'timeline', property: 'suivie', sources: [actionSource()] } as any,
             [{ id: 'a', date: '2026-01-05', type: 'Appel' }],
-            noop,
-            [makeAction('Atelier énergie', 'Actions/Atelier.md', '2026-01-20')]
+            noop
         );
 
         const rows = getRows(element);
@@ -128,8 +144,7 @@ describe('TimelineDisplay - fusion chronologique', () => {
         const element = await display.render(
             { type: 'timeline', property: 'suivie' } as any,
             [{ id: 'a', date: '2026-01-05', type: 'Appel', description: 'Premier appel' }],
-            noop,
-            []
+            noop
         );
 
         // Bouton d'ajout (celui de l'ObjectProperty)
@@ -152,18 +167,21 @@ describe('TimelineDisplay - fusion chronologique', () => {
         );
     });
 
-    test('PLANTE : dates nulles en fin de timeline, tri asc configurable, colonne typelabel', async () => {
+    test('PLANTE : dates nulles en fin de timeline, tri asc configurable, defaults de colonne', async () => {
+        resolveSource = jest.fn(async () => [
+            makeAction('Atelier', 'Actions/A.md', '2025-11-15')
+        ]);
+
         const display = new TimelineDisplay(objectProperty, vault, context, resolveSource);
         const element = await display.render(
             {
                 type: 'timeline',
                 property: 'suivie',
                 sort: 'asc',
-                actions: { source: { class: 'Action', smartFilter: 'children' }, date: 'date', typeLabel: 'Animation' }
+                sources: [actionSource({ label: 'Animation', defaults: { type: 'Animation' } })]
             },
             [{ id: 'a', date: null, type: 'Email' }, { id: 'b', date: '2026-01-05', type: 'Appel' }],
-            noop,
-            [makeAction('Atelier', 'Actions/A.md', '2025-11-15')]
+            noop
         );
 
         const rows = getRows(element);
@@ -172,17 +190,16 @@ describe('TimelineDisplay - fusion chronologique', () => {
         expect(rows[0].cells[0].textContent).toBe('2025-11-15');
         expect(rows[1].cells[0].textContent).toContain('2026-01-05');
         expect(rows[2].classList.contains('timeline-action-row')).toBe(false);
-        // typeLabel configurable
+        // defaults configurable (équivalent de l'ancien typeLabel)
         expect(rows[0].cells[2].textContent).toBe('Animation');
     });
 
-    test('PLANTE : sans actions, la timeline rend uniquement les entrées manuelles triées', async () => {
+    test('PLANTE : sans sources, la timeline rend uniquement les entrées manuelles triées', async () => {
         const display = new TimelineDisplay(objectProperty, vault, context, resolveSource);
         const element = await display.render(
             { type: 'timeline', property: 'suivie' } as any,
             [{ id: 'b', date: '2026-02-01' }, { id: 'a', date: '2025-12-31' }],
-            noop,
-            []
+            noop
         );
 
         const rows = getRows(element);
@@ -192,18 +209,31 @@ describe('TimelineDisplay - fusion chronologique', () => {
         expect(rows[1].cells[0].textContent).toContain('2025-12-31');
     });
 
-    test('PLANTE : source des actions résolue par le résolveur injecté (getFilesForTable)', async () => {
-        const source = { class: 'Action', smartFilter: 'children', conditions: [{ property: 'etat', type: 'equalsAny', values: ['Réalisé'] }] };
+    test('PLANTE : source des fiches dérivées résolue par le résolveur injecté (getFilesForTable)', async () => {
+        const source = actionSource({
+            smartFilter: 'children',
+            conditions: [{ property: 'etat', type: 'equalsAny', values: ['Réalisé'] }]
+        });
         resolveSource = jest.fn(async () => [
             makeAction('Atelier', 'Actions/A.md', '2026-01-20')
         ]);
         const display = new TimelineDisplay(objectProperty, vault, context, resolveSource);
 
-        // L'élément rendu résout lui-même la source quand les instances ne
-        // sont pas passées directement - ici on lui donne le travail complet
-        const element = await display.render({ type: 'timeline', property: 'suivie', actions: { source } } as any, [] as any, noop, null);
+        const element = await display.render(
+            { type: 'timeline', property: 'suivie', sources: [source] } as any,
+            [] as any,
+            noop
+        );
 
-        expect(resolveSource).toHaveBeenCalledWith(source, context);
+        expect(resolveSource).toHaveBeenCalledWith(
+            {
+                class: 'Action',
+                smartFilter: 'children',
+                conditions: [{ property: 'etat', type: 'equalsAny', values: ['Réalisé'] }],
+                groups: undefined
+            },
+            context
+        );
         const rows = getRows(element);
         expect(rows).toHaveLength(1);
         expect(rows[0].textContent).toContain('Atelier');

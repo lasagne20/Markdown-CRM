@@ -43,7 +43,13 @@ describe('TimelineDisplay - intégration DisplayRenderer/Classe', () => {
             title: 'Suivi des contacts',
             property: 'suivie',
             sort: 'desc' as const,
-            actions: { source: { class: 'Action', smartFilter: 'children' }, date: 'date', typeLabel: 'Action' }
+            sources: [{
+                class: 'Action',
+                smartFilter: 'children',
+                label: 'Action',
+                nameColumn: 'description',
+                defaults: { type: 'Action' }
+            }]
         };
 
         const el = await (renderer as any).renderTimeline(item);

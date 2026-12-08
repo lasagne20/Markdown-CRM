@@ -23,15 +23,6 @@
  * entrées sans date restent en fin de timeline.
  */
 
-export interface TimelineActionConfig {
-    /** Source des instances dérivées (source de table : class/smartFilter/conditions/groups) */
-    source: any;
-    /** Propriété de l'instance portant la date de chronologie (défaut : "date") */
-    date?: string;
-    /** Valeur affichée dans la colonne type (défaut : "Action") */
-    typeLabel?: string;
-}
-
 export interface TimelineSourceConfig {
     /** Classe des fiches à résoudre ; absent = fichier courant */
     class?: string;
@@ -76,16 +67,6 @@ export interface TimelineItem {
     columns?: TimelineColumnConfig[];
     /** Sources additionnelles fusionnées dans la timeline */
     sources?: TimelineSourceConfig[];
-    /**
-     * @deprecated Instance dérivées fusionnées — converti automatiquement
-     * en source générique ; conservé pour les configs existantes
-     */
-    actions?: TimelineActionConfig;
-}
-
-/** Source normalisée : la config legacy `actions` porte un marqueur */
-interface NormalizedSource extends TimelineSourceConfig {
-    legacy?: boolean;
 }
 
 interface TimelineRow {
@@ -109,38 +90,21 @@ export class TimelineDisplay {
 
     /**
      * Construit la table fusionnée.
-     * @param item            Configuration du timeline item
-     * @param values          Entrées actuelles de l'ObjectProperty locale
-     * @param update          Callback d'écriture de la propriété locale
-     * @param actionInstances Instances dérivées déjà résolues (config
-     *                        legacy `actions`) ; si absent, elles sont
-     *                        résolues ici via resolveSource
+     * @param item    Configuration du timeline item
+     * @param values  Entrées actuelles de l'ObjectProperty locale
+     * @param update  Callback d'écriture de la propriété locale
      */
     async render(
         item: TimelineItem,
         values: any[],
-        update: (value: any) => Promise<void>,
-        actionInstances?: any[] | null
+        update: (value: any) => Promise<void>
     ): Promise<HTMLElement> {
         const localSubProperties: any[] = Object.values(this.objectProperty.properties ?? {});
         const columns: TimelineColumnConfig[] = (item.columns && item.columns.length)
             ? item.columns
             : localSubProperties.map((p) => ({ property: p.name, title: p.title || p.name }));
         const sortProperty = item.sortProperty ?? 'date';
-        const sources = this.normalizeSources(item);
-
-        // Compat historique : le render peut recevoir des instances dérivées
-        // sans config item.actions (ancien contrat du 4e paramètre) — elles
-        // sont rendues telles quelles, avec les défauts historiques
-        if (actionInstances != null && !sources.some((s) => s.legacy)) {
-            sources.push({
-                label: 'Action',
-                dateProperty: 'date',
-                nameColumn: 'description',
-                defaults: { type: 'Action' },
-                legacy: true
-            });
-        }
+        const sources = item.sources ?? [];
 
         const container = document.createElement('div');
         container.classList.add('metadata-timeline-container');
@@ -223,11 +187,7 @@ export class TimelineDisplay {
                 }
             } else {
                 // Fiches dérivées : lecture seule
-                let instances = fiches;
-                if (source.legacy && actionInstances != null) {
-                    instances = actionInstances;
-                }
-                for (const instance of instances) {
+                for (const instance of fiches) {
                     rows.push(await this.buildInstanceRow(instance, source, columns, sortProperty));
                 }
             }
@@ -260,30 +220,6 @@ export class TimelineDisplay {
         rows.sort(compare).forEach((row) => table.appendChild(row.element));
 
         return container;
-    }
-
-    /**
-     * Convertit la config en sources normalisées. La config legacy
-     * `actions` devient une source dérivée générique : label/typeLabel,
-     * colonne date dédiée, lien vers la fiche dans la colonne description
-     * — rendu strictement identique à l'ancien chemin dédié.
-     */
-    private normalizeSources(item: TimelineItem): NormalizedSource[] {
-        const sources: NormalizedSource[] = [...(item.sources ?? [])];
-        if (item.actions) {
-            sources.push({
-                class: item.actions.source?.class,
-                smartFilter: item.actions.source?.smartFilter,
-                conditions: item.actions.source?.conditions,
-                groups: item.actions.source?.groups,
-                label: item.actions.typeLabel ?? 'Action',
-                dateProperty: item.actions.date ?? 'date',
-                nameColumn: 'description',
-                defaults: { type: item.actions.typeLabel ?? 'Action' },
-                legacy: true
-            });
-        }
-        return sources;
     }
 
     /**
@@ -370,7 +306,7 @@ export class TimelineDisplay {
      */
     private async buildInstanceRow(
         instance: any,
-        source: NormalizedSource,
+        source: TimelineSourceConfig,
         columns: TimelineColumnConfig[],
         sortProperty: string
     ): Promise<TimelineRow> {

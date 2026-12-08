@@ -230,15 +230,6 @@ export interface TimelineDisplayItem extends BaseDisplayItem {
     columns?: { property: string; title?: string }[];
     // Sources additionnelles fusionnées dans la timeline
     sources?: TimelineSourceConfig[];
-    // @deprecated Instances dérivées fusionnées — converti en source
-    // générique ; conservé pour les configs existantes
-    actions?: {
-        source: TableSourceConfig;
-        // Propriété de l'instance portant la date (défaut : "date")
-        date?: string;
-        // Valeur affichée dans la colonne type (défaut : "Action")
-        typeLabel?: string;
-    };
 }
 
 // Source additionnelle d'une timeline

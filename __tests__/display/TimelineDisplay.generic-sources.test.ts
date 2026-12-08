@@ -419,37 +419,24 @@ describe('TimelineDisplay - sources génériques', () => {
         expect(atelier.getProperty('date').read).toHaveBeenCalled();
     });
 
-    test('rétro-compat : config actions convertie en source générique, rendu identique', async () => {
-        const atelier = makeInstance('Atelier énergie', 'Actions/Atelier.md', { date: '2026-01-20' });
-
+    test('rétro-compat supprimée : config actions ignorée', async () => {
+        // Le support legacy `actions` a été retiré : une config qui
+        // l'utilise ne rend plus les fiches dérivées (Institution.yaml a
+        // été migré vers sources:) — aucune source = journal seul
         const display = new TimelineDisplay(objectProperty, vault, context, resolveSource);
         const element = await display.render(
             {
                 type: 'timeline',
                 property: 'suivie',
-                actions: {
-                    source: { class: 'Action', smartFilter: 'children' },
-                    date: 'date',
-                    typeLabel: 'Animation'
-                }
+                actions: { source: { class: 'Action', smartFilter: 'children' }, date: 'date', typeLabel: 'Animation' }
             } as any,
             [{ date: '2026-03-01', type: 'SMS' }],
-            noop,
-            [atelier]
+            noop
         );
 
+        expect(resolveSource).not.toHaveBeenCalled();
         const rows = getRows(element);
-        expect(rows).toHaveLength(2);
-        // Tri desc : 2026-03-01 (locale) puis 2026-01-20 (action)
-        const actionRow = rows[1];
-        expect(actionRow.classList.contains('timeline-action-row')).toBe(true);
-        expect(actionRow.cells[0].textContent).toBe('2026-01-20');
-        // typeLabel -> colonne type
-        expect(actionRow.cells[2].textContent).toBe('Animation');
-        // Lien vers la fiche dans la colonne description (comportement historique)
-        const link = actionRow.cells[3].querySelector('a.file-link') as HTMLAnchorElement;
-        expect(link.textContent).toBe('Atelier énergie');
-        // Ligne locale inchangée : bouton de suppression présent
-        expect(rows[0].cells[4].querySelector('.metadata-delete-button')).not.toBeNull();
+        expect(rows).toHaveLength(1);
+        expect(rows[0].cells[0].textContent).toContain('2026-03-01');
     });
 });
