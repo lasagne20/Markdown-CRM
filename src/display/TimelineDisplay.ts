@@ -121,8 +121,11 @@ interface GroupMember {
     index: number;
     /** Libellé du contact pour le tooltip du badge */
     label: string;
-    /** Cellule _source : le badge de groupe s'y affiche */
-    sourceTd: HTMLTableCellElement;
+    /**
+     * Cellule _source de la ligne affichée ; null si la ligne est
+     * masquée (groupe réduit à une seule ligne en mode names)
+     */
+    sourceTd: HTMLTableCellElement | null;
 }
 
 export class TimelineDisplay {
@@ -182,28 +185,37 @@ export class TimelineDisplay {
         // Envoi groupé : entrées partageant un groupId (clé invisible),
         // regroupées par id pour badge et suppression groupée
         const groupMap = new Map<string, GroupMember[]>();
+        // En mode names, un groupe = UNE ligne (l'événement « un contact
+        // envoyé à N personnes ») : les copies suivantes sont masquées
+        const collapseGroups = item.groupDisplay === 'names';
+        const seenGroups = new Set<string>();
 
         // 1. Journal local (fichier courant) : lignes éditables, suppression
         //    et édition identiques au rendu "table" de l'ObjectProperty
         const localRank = (priority == null || priority.local) ? 0 : 1;
         const localLabel = item.label ?? this.context?.getName?.() ?? 'Ce fichier';
         (values ?? []).forEach((entry: any, index: number) => {
-            const built = this.buildPropertyRow(entry, index, values, update, columns, {
+            const groupId = entry?.groupId;
+            const hidden = !!(collapseGroups && groupId && seenGroups.has(groupId));
+            if (groupId) { seenGroups.add(groupId); }
+            const built = hidden ? null : this.buildPropertyRow(entry, index, values, update, columns, {
                 def: this.objectProperty,
                 parentFiche: null,
                 sourceLabel: item.label ?? '',
                 onWrite: () => this.rerender(item, update, container),
                 groupMap
             });
-            rows.push({
-                date: entry?.[sortProperty] ?? null,
-                rank: localRank,
-                element: built.element
-            });
-            if (entry?.groupId && built.sourceTd) {
-                groupMap.set(entry.groupId, [...(groupMap.get(entry.groupId) ?? []), {
+            if (built) {
+                rows.push({
+                    date: entry?.[sortProperty] ?? null,
+                    rank: localRank,
+                    element: built.element
+                });
+            }
+            if (groupId) {
+                groupMap.set(groupId, [...(groupMap.get(groupId) ?? []), {
                     fiche: null, def: this.objectProperty, values, update,
-                    index, label: localLabel, sourceTd: built.sourceTd
+                    index, label: localLabel, sourceTd: built?.sourceTd ?? null
                 }]);
             }
         });
@@ -253,22 +265,27 @@ export class TimelineDisplay {
                     });
                     const sourceRank = priority?.fiches?.includes(fiche) ? 0 : 1;
                     (theirValues as any[]).forEach((entry: any, index: number) => {
-                        const built = this.buildPropertyRow(entry, index, theirValues, theirUpdate, columns, {
+                        const groupId = entry?.groupId;
+                        const hidden = !!(collapseGroups && groupId && seenGroups.has(groupId));
+                        if (groupId) { seenGroups.add(groupId); }
+                        const built = hidden ? null : this.buildPropertyRow(entry, index, theirValues, theirUpdate, columns, {
                             def,
                             parentFiche: fiche,
                             sourceLabel: source.label ?? '',
                             onWrite: () => this.rerender(item, update, container),
                             groupMap
                         });
-                        rows.push({
-                            date: entry?.[sortProperty] ?? null,
-                            rank: sourceRank,
-                            element: built.element
-                        });
-                        if (entry?.groupId && built.sourceTd) {
-                            groupMap.set(entry.groupId, [...(groupMap.get(entry.groupId) ?? []), {
+                        if (built) {
+                            rows.push({
+                                date: entry?.[sortProperty] ?? null,
+                                rank: sourceRank,
+                                element: built.element
+                            });
+                        }
+                        if (groupId) {
+                            groupMap.set(groupId, [...(groupMap.get(groupId) ?? []), {
                                 fiche, def, values: theirValues, update: theirUpdate,
-                                index, label: fiche.getName?.() ?? '', sourceTd: built.sourceTd
+                                index, label: fiche.getName?.() ?? '', sourceTd: built?.sourceTd ?? null
                             }]);
                         }
                     });
@@ -286,7 +303,10 @@ export class TimelineDisplay {
         for (const members of groupMap.values()) {
             if (members.length < 2) { continue; }
             if (item.groupDisplay === 'names') {
+                // Une seule ligne affichée par groupe (mode collapse) :
+                // sa cellule _source liste tous les contacts
                 for (const member of members) {
+                    if (!member.sourceTd) { continue; }
                     member.sourceTd.textContent = '';
                     const names = document.createElement('div');
                     names.classList.add('timeline-group-names');
@@ -302,6 +322,7 @@ export class TimelineDisplay {
             }
             const names = members.map((m) => m.label).join(', ');
             for (const member of members) {
+                if (!member.sourceTd) { continue; }
                 const badge = document.createElement('span');
                 badge.classList.add('timeline-group-badge');
                 this.vault?.app?.setIcon?.(badge, 'users');

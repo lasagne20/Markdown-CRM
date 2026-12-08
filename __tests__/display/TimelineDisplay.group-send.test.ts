@@ -277,7 +277,7 @@ describe('TimelineDisplay - envoi groupé de suivi', () => {
         expect(marieStore.suivie).toHaveLength(1);
     });
 
-    test("PLANTE : groupDisplay names - les noms du groupe empilés cliquables, sans badge", async () => {
+    test("PLANTE : groupDisplay names - UNE SEULE ligne par groupe, noms empilés cliquables", async () => {
         const GROUP = 'grp-names';
         institutionStore.suivie = [{ date: TODAY, type: 'Email', description: 'Newsletter', groupId: GROUP }];
         marieStore.suivie = [{ date: TODAY, type: 'Email', description: 'Newsletter', groupId: GROUP }];
@@ -290,16 +290,42 @@ describe('TimelineDisplay - envoi groupé de suivi', () => {
         };
         const el = await display.render(namesItem, institutionStore.suivie, localUpdate);
         const rows = [...el.querySelectorAll('table tr')].slice(1) as HTMLTableRowElement[];
-        expect(rows).toHaveLength(3);
+        // le groupe de 3 contacts = UNE ligne, pas une par personne
+        expect(rows).toHaveLength(1);
 
-        // chaque ligne groupée : liste des noms empilés, pas de badge
-        for (const row of rows) {
-            const names = row.querySelector('.timeline-group-names') as HTMLElement;
-            expect(names).not.toBeNull();
-            expect(row.querySelector('.timeline-group-badge')).toBeNull();
-            const links = [...names.querySelectorAll('a.file-link')] as HTMLAnchorElement[];
-            expect(links.map((l) => l.textContent)).toEqual(['Accueil', 'Marie Cucivet', 'Pauline Fleurent']);
-        }
+        const names = rows[0].querySelector('.timeline-group-names') as HTMLElement;
+        expect(names).not.toBeNull();
+        expect(rows[0].querySelector('.timeline-group-badge')).toBeNull();
+        const links = [...names.querySelectorAll('a.file-link')] as HTMLAnchorElement[];
+        expect(links.map((l) => l.textContent)).toEqual(['Accueil', 'Marie Cucivet', 'Pauline Fleurent']);
+    });
+
+    test("PLANTE : groupDisplay names - suppression « partout » retire les copies chez toutes les fiches", async () => {
+        const GROUP = 'grp-collapse';
+        institutionStore.suivie = [{ date: TODAY, type: 'Email', description: 'Newsletter', groupId: GROUP }];
+        marieStore.suivie = [{ date: TODAY, type: 'Email', description: 'Newsletter', groupId: GROUP }];
+
+        const namesItem: TimelineItem = {
+            ...item,
+            groupDisplay: 'names'
+        };
+        const el = await display.render(namesItem, institutionStore.suivie, localUpdate);
+        const host = document.createElement('div');
+        host.appendChild(el);
+        document.body.appendChild(host);
+        const rows = [...el.querySelectorAll('table tr')].slice(1) as HTMLTableRowElement[];
+        expect(rows).toHaveLength(1);
+
+        (rows[0].querySelector('.metadata-delete-button') as HTMLElement).click();
+        const menu = host.querySelector('.timeline-delete-menu') as HTMLElement;
+        (menu.querySelector('.timeline-delete-everywhere') as HTMLElement).click();
+        await flush();
+
+        // l'unique ligne affichée représentait 2 copies : les deux partent
+        expect(institutionStore.suivie).toHaveLength(0);
+        expect(marieStore.suivie).toHaveLength(0);
+        expect([...host.querySelectorAll('table tr')].slice(1)).toHaveLength(0);
+        host.remove();
     });
 
     test("PLANTE : clic sur un nom du groupe ouvre la fiche du contact directement sur l'onglet Suivie", async () => {
