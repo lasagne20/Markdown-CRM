@@ -136,7 +136,10 @@ export class MultiFileProperty extends ObjectProperty {
         this.createObjects(values, update, container);
 
         // Ajouter le bouton d'ajout à la fin
-        const addButton = this.createAddButton(values, update, container);
+        // L'entrée ObjectProperty est figée ICI : au moment du clic,
+        // (this as any).entryContext contient la DERNIÈRE entrée rendue
+        // (render en boucle multi-entrées), pas celle de ce champ
+        const addButton = this.createAddButton(values, update, container, (this as any).entryContext);
         container.appendChild(addButton);
 
         return container;
@@ -182,15 +185,16 @@ export class MultiFileProperty extends ObjectProperty {
         return deleteButton;
     }
 
-    override async addProperty(values: any, update: (value: any) => Promise<void>, container: HTMLDivElement, currentDocument?: Classe) {
+    override async addProperty(values: any, update: (value: any) => Promise<void>, container: HTMLDivElement, currentDocument?: Classe, entryContext?: any) {
         // Get extended classes (includes classes that inherit from the specified ones)
         const classesToSelect = await this.vault.getExtendedClasses(this.classes);
         
         // Create validation function from conditions if they exist
         // ($entry.<propriete> résolu sur l'entrée ObjectProperty en cours
-        // d'édition, posée par ObjectProperty au rendu)
+        // d'édition, figée au rendu par fillDisplay et passée au clic ;
+        // repli sur la dernière entrée rendue pour les appels directs)
         const validationFunction = this.conditions && this.conditions.length > 0
-            ? this.vault.conditionManager.createValidationFunction(this.conditions, currentDocument, (this as any).entryContext)
+            ? this.vault.conditionManager.createValidationFunction(this.conditions, currentDocument, entryContext ?? (this as any).entryContext)
             : undefined;
         
         const newFiles = await this.vault.app.selectMultipleFile(this.vault, classesToSelect, { 
@@ -229,11 +233,11 @@ export class MultiFileProperty extends ObjectProperty {
         }
     }
 
-    override createAddButton(values: any, update: (value: any) => Promise<void>, container: HTMLDivElement): HTMLButtonElement {
+    override createAddButton(values: any, update: (value: any) => Promise<void>, container: HTMLDivElement, entryContext?: any): HTMLButtonElement {
         const addButton = document.createElement("button");
         this.vault.app.setIcon(addButton, "plus");
         addButton.classList.add("metadata-add-button-inline-small");
-        addButton.onclick = async () => await this.addProperty(values, update, container);
+        addButton.onclick = async () => await this.addProperty(values, update, container, undefined, entryContext);
         return addButton;
     }
 

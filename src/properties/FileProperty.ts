@@ -173,22 +173,27 @@ export class FileProperty extends LinkProperty{
 
     if (!this.static) {
       icon.style.cursor = "pointer";
-      iconContainer.addEventListener("click", async (event) => await this.handleIconClick(update, event, classe));
+      // Entrée ObjectProperty figée au rendu : au clic, (this as any)
+      // .entryContext contient la DERNIÈRE entrée rendue, pas celle
+      // de ce champ (rendu multi-entrées)
+      const entryContext = (this as any).entryContext;
+      iconContainer.addEventListener("click", async (event) => await this.handleIconClick(update, event, classe, entryContext));
     }
     
     return iconContainer;
     }
 
     // Fonction pour gérer le clic sur l'icône
-    async handleIconClick(update: (value: string) => Promise<void>, event: Event, currentDocument?: Classe) {
+    async handleIconClick(update: (value: string) => Promise<void>, event: Event, currentDocument?: Classe, entryContext?: any) {
         // Get extended classes (includes classes that inherit from the specified ones)
         const classesToSelect = await this.vault.getExtendedClasses(this.classes);
 
         // Create validation function from conditions if they exist
         // ($entry.<propriete> résolu sur l'entrée ObjectProperty en cours
-        // d'édition, posée par ObjectProperty au rendu)
+        // d'édition, figée au rendu par createIconContainer et passée au
+        // clic ; repli sur la dernière entrée rendue pour les appels directs)
         const validationFunction = this.conditions && this.conditions.length > 0
-            ? this.vault.conditionManager.createValidationFunction(this.conditions, currentDocument, (this as any).entryContext)
+            ? this.vault.conditionManager.createValidationFunction(this.conditions, currentDocument, entryContext ?? (this as any).entryContext)
             : undefined;
 
         let selectedFileObj = await this.vault.app.selectFile(this.vault, classesToSelect, {
