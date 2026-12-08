@@ -204,7 +204,13 @@ export class TimelineDisplay {
         const addButton = this.createAddButton(
             targets.length > 1
                 ? () => this.toggleTargetMenu(targets, tableWrapper)
-                : async () => { await targets[0].add(); }
+                : async () => {
+                    try {
+                        await targets[0].add();
+                    } catch (err) {
+                        console.error(`Timeline: échec d'ajout chez "${targets[0].label}"`, err);
+                    }
+                }
         );
         addButton.style.position = 'absolute';
         addButton.style.top = '0';
@@ -294,7 +300,12 @@ export class TimelineDisplay {
         this.vault?.app?.setIcon?.(deleteButton, 'circle-minus');
         deleteButton.classList.add('metadata-delete-button');
         deleteButton.onclick = async () => {
-            await opts.def.removeProperty(theirValues, theirUpdate, index, undefined as any);
+            try {
+                await opts.def.removeProperty(theirValues, theirUpdate, index, undefined as any);
+            } catch (err) {
+                console.error('Timeline : échec de suppression d\'une ligne', err);
+                return;
+            }
             await opts.onWrite();
         };
         tdDelete.appendChild(deleteButton);
@@ -394,7 +405,13 @@ export class TimelineDisplay {
             option.onclick = async (e) => {
                 e.stopPropagation();
                 menu.remove();
-                await target.add();
+                try {
+                    await target.add();
+                } catch (err) {
+                    // L'échec d'une cible (fiche introuvable, addProperty
+                    // qui plante) ne doit pas rester invisible
+                    console.error(`Timeline: échec d'ajout chez "${target.label}"`, err);
+                }
             };
             menu.appendChild(option);
         }

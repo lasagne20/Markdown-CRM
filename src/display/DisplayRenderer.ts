@@ -598,7 +598,12 @@ export class DisplayRenderer {
         const update = this.updateCallback
             ? async (newValue: any) => await this.updateCallback!(item.property, newValue)
             : async (newValue: any) => {
-                if (this.context.updateValue) {
+                // Contexte Classe (display de fiche, cf. ClassConfigManager :
+                // pas d'updateCallback) : updateValue n'existe pas, c'est
+                // updatePropertyValue qui persiste dans les métadonnées
+                if (this.context.updatePropertyValue) {
+                    await this.context.updatePropertyValue(item.property, newValue);
+                } else if (this.context.updateValue) {
                     await this.context.updateValue(item.property, newValue);
                 }
             };
