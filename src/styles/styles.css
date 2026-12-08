@@ -490,17 +490,16 @@ If your plugin does not need CSS, delete this file.
     transition: fill var(--df-transition-base), stroke var(--df-transition-base);
 }
 
-/* Étoile SVG remplie (sélectionnée) : dorée, bien visible */
+/* Étoile SVG remplie (sélectionnée) : couleur du thème, bien visible */
 .star svg.filled-star {
-    fill: #f5b301;
-    stroke: #f5b301;
-    filter: drop-shadow(0 0 1px rgba(245, 179, 1, 0.4));
+    fill: var(--interactive-accent);
+    stroke: var(--interactive-accent);
 }
 
 /* Étoile SVG survolée */
 .star svg.hovered-star {
-    fill: #ffd133;
-    stroke: #ffd133;
+    fill: var(--interactive-accent-hover);
+    stroke: var(--interactive-accent-hover);
 }
 
 /* Effet de zoom au survol */

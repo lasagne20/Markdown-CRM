@@ -21,7 +21,7 @@ describe('ObjectProperty appendFirst - wiring réel ConfigLoader', () => {
             getFromLink: async () => undefined,
             readLinkFile: () => ''
         };
-        const loader = new ConfigLoader(vault);
+        const loader = new ConfigLoader('' as any, vault);
 
         const def = loader.createProperty({
             propertyKey: 'suivie',

@@ -193,7 +193,11 @@ export class Property {
      */
     async getDisplay(classe: any, args : {staticMode? : boolean, title?: string, displayMode?: string} = {staticMode : false, title:""}) {
         this.static = args.staticMode ? true : this.static;
-        this.title = args.title ? args.title : "";
+        // Le title de l'item display prime ; sans lui, on garde le
+        // title déclaré dans la config de la propriété (au lieu de
+        // l'écraser : les propriétés sans title d'item n'affichaient
+        // jamais leur titre de config)
+        this.title = args.title ? args.title : (this.title ?? "");
         
         // Apply display mode if provided (for ObjectProperty)
         if (args.displayMode && 'display' in this) {
