@@ -453,7 +453,14 @@ export class DynamicTable {
                             }
                         }
                     }
-                    
+
+                    // Cellule de table : l'en-tête de colonne nomme déjà la
+                    // donnée. Le titre de la propriété (label .metadata-title
+                    // au-dessus du widget) est retiré — sinon les cellules à
+                    // titre empilent étiquette + widget et désalignent
+                    // verticalement la ligne (lignes de hauteur inégale).
+                    td.querySelectorAll('.metadata-title').forEach(el => el.remove());
+
                     row.appendChild(td);
                 }
             }
