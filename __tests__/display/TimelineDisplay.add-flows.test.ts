@@ -147,7 +147,7 @@ describe('TimelineDisplay - flux ajout/suppression en conditions réelles', () =
         const el = await (renderer as any).renderTimeline(item);
         const addButton = el.querySelector('.metadata-add-button') as HTMLButtonElement;
         addButton.click();
-        const targets = [...el.querySelectorAll('.timeline-add-target')] as HTMLElement[];
+        const targets = [...el.querySelectorAll('.timeline-add-target:not(.timeline-add-target-group)')] as HTMLElement[];
         expect(targets.length).toBe(2);
         return targets;
     };
@@ -156,7 +156,7 @@ describe('TimelineDisplay - flux ajout/suppression en conditions réelles', () =
         const el = await (renderer as any).renderTimeline(item);
         const addButton = el.querySelector('.metadata-add-button') as HTMLButtonElement;
         addButton.click();
-        const targets = [...el.querySelectorAll('.timeline-add-target')] as HTMLElement[];
+        const targets = [...el.querySelectorAll('.timeline-add-target:not(.timeline-add-target-group)')] as HTMLElement[];
         expect(targets.map((t) => t.textContent)).toEqual(['Accueil', 'Marie Pierre Cucivet']);
 
         targets[0].click();
@@ -181,7 +181,7 @@ describe('TimelineDisplay - flux ajout/suppression en conditions réelles', () =
         const el = await (renderer as any).renderTimeline(item);
         const addButton = el.querySelector('.metadata-add-button') as HTMLButtonElement;
         addButton.click();
-        const targets = [...el.querySelectorAll('.timeline-add-target')] as HTMLElement[];
+        const targets = [...el.querySelectorAll('.timeline-add-target:not(.timeline-add-target-group)')] as HTMLElement[];
         expect(targets[1].textContent).toBe('Marie Pierre Cucivet');
 
         targets[1].click();

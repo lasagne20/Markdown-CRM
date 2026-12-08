@@ -92,7 +92,27 @@ interface EditableTarget {
     label: string;
     /** Fiche propriétaire du journal ciblé ; absent = journal local */
     fiche?: any;
+    /** Définition de l'ObjectProperty ciblé (ajout groupé avec template) */
+    def?: any;
+    /** Journal ciblé (entrées courantes) */
+    values?: any[];
+    /** Écriture du journal ciblé */
+    update?: (value: any) => Promise<void>;
     add: () => Promise<void>;
+}
+
+/** Ligne membre d'un envoi groupé (même groupId chez plusieurs fiches) */
+interface GroupMember {
+    /** Fiche propriétaire du journal ; null = journal local */
+    fiche: any | null;
+    def: any;
+    values: any[];
+    update: (value: any) => Promise<void>;
+    index: number;
+    /** Libellé du contact pour le tooltip du badge */
+    label: string;
+    /** Cellule _source : le badge de groupe s'y affiche */
+    sourceTd: HTMLTableCellElement;
 }
 
 export class TimelineDisplay {
@@ -105,18 +125,18 @@ export class TimelineDisplay {
 
     /**
      * Construit la table fusionnée.
-     * @param item           Configuration du timeline item
-     * @param values         Entrées actuelles de l'ObjectProperty locale
-     * @param update         Callback d'écriture de la propriété locale
-     * @param priorityFiche  Fiche ciblée par le dernier ajout : ses lignes
-     *                       passent en premier à date égale (absent = journal
-     *                       local prioritaire, ordre par défaut)
+     * @param item     Configuration du timeline item
+     * @param values   Entrées actuelles de l'ObjectProperty locale
+     * @param update   Callback d'écriture de la propriété locale
+     * @param priority Cibles du dernier ajout : leurs lignes passent en
+     *                 premier à date égale (absent = journal local
+     *                 prioritaire, ordre par défaut)
      */
     async render(
         item: TimelineItem,
         values: any[],
         update: (value: any) => Promise<void>,
-        priorityFiche?: any
+        priority?: { local?: boolean; fiches?: any[] }
     ): Promise<HTMLElement> {
         const localSubProperties: any[] = Object.values(this.objectProperty.properties ?? {});
         const columns: TimelineColumnConfig[] = (item.columns && item.columns.length)
@@ -149,24 +169,39 @@ export class TimelineDisplay {
 
         const rows: TimelineRow[] = [];
         const targets: EditableTarget[] = [];
+        // Envoi groupé : entrées partageant un groupId (clé invisible),
+        // regroupées par id pour badge et suppression groupée
+        const groupMap = new Map<string, GroupMember[]>();
 
         // 1. Journal local (fichier courant) : lignes éditables, suppression
         //    et édition identiques au rendu "table" de l'ObjectProperty
-        const localRank = priorityFiche == null ? 0 : 1;
+        const localRank = (priority == null || priority.local) ? 0 : 1;
+        const localLabel = item.label ?? this.context?.getName?.() ?? 'Ce fichier';
         (values ?? []).forEach((entry: any, index: number) => {
+            const built = this.buildPropertyRow(entry, index, values, update, columns, {
+                def: this.objectProperty,
+                parentFiche: null,
+                sourceLabel: item.label ?? '',
+                onWrite: () => this.rerender(item, update, container),
+                groupMap
+            });
             rows.push({
                 date: entry?.[sortProperty] ?? null,
                 rank: localRank,
-                element: this.buildPropertyRow(entry, index, values, update, columns, {
-                    def: this.objectProperty,
-                    parentFiche: null,
-                    sourceLabel: item.label ?? '',
-                    onWrite: () => this.rerender(item, update, container)
-                })
+                element: built.element
             });
+            if (entry?.groupId && built.sourceTd) {
+                groupMap.set(entry.groupId, [...(groupMap.get(entry.groupId) ?? []), {
+                    fiche: null, def: this.objectProperty, values, update,
+                    index, label: localLabel, sourceTd: built.sourceTd
+                }]);
+            }
         });
         targets.push({
-            label: item.label ?? this.context?.getName?.() ?? 'Ce fichier',
+            label: localLabel,
+            def: this.objectProperty,
+            values,
+            update,
             add: async () => {
                 await this.objectProperty.addProperty(values, update, undefined as any);
                 await this.rerender(item, update, container);
@@ -196,25 +231,36 @@ export class TimelineDisplay {
                     targets.push({
                         label: fiche.getName?.() ?? '',
                         fiche,
+                        def,
+                        values: theirValues,
+                        update: theirUpdate,
                         add: async () => {
                             await def.addProperty(theirValues, theirUpdate, undefined as any);
                             // Priorité à la fiche ciblée : la nouvelle ligne
                             // reste en haut même à date égale
-                            await this.rerender(item, update, container, fiche);
+                            await this.rerender(item, update, container, { fiches: [fiche] });
                         }
                     });
-                    const sourceRank = fiche === priorityFiche ? 0 : 1;
+                    const sourceRank = priority?.fiches?.includes(fiche) ? 0 : 1;
                     (theirValues as any[]).forEach((entry: any, index: number) => {
+                        const built = this.buildPropertyRow(entry, index, theirValues, theirUpdate, columns, {
+                            def,
+                            parentFiche: fiche,
+                            sourceLabel: source.label ?? '',
+                            onWrite: () => this.rerender(item, update, container),
+                            groupMap
+                        });
                         rows.push({
                             date: entry?.[sortProperty] ?? null,
                             rank: sourceRank,
-                            element: this.buildPropertyRow(entry, index, theirValues, theirUpdate, columns, {
-                                def,
-                                parentFiche: fiche,
-                                sourceLabel: source.label ?? '',
-                                onWrite: () => this.rerender(item, update, container)
-                            })
+                            element: built.element
                         });
+                        if (entry?.groupId && built.sourceTd) {
+                            groupMap.set(entry.groupId, [...(groupMap.get(entry.groupId) ?? []), {
+                                fiche, def, values: theirValues, update: theirUpdate,
+                                index, label: fiche.getName?.() ?? '', sourceTd: built.sourceTd
+                            }]);
+                        }
                     });
                 }
             } else {
@@ -225,11 +271,28 @@ export class TimelineDisplay {
             }
         }
 
+        // Badges d'envoi groupé : chaque ligne d'un groupe de plusieurs
+        // fiches porte un badge (icône + nombre, tooltip des contacts)
+        for (const members of groupMap.values()) {
+            if (members.length < 2) { continue; }
+            const names = members.map((m) => m.label).join(', ');
+            for (const member of members) {
+                const badge = document.createElement('span');
+                badge.classList.add('timeline-group-badge');
+                this.vault?.app?.setIcon?.(badge, 'users');
+                badge.title = `Envoi groupé : ${names}`;
+                const count = document.createElement('span');
+                count.textContent = String(members.length);
+                badge.appendChild(count);
+                member.sourceTd.appendChild(badge);
+            }
+        }
+
         // Bouton d'ajout : cible unique = ajout direct ; plusieurs cibles
-        // éditables = menu de choix (Accueil, personnes...)
+        // éditables = menu de choix (Accueil, personnes, envoi groupé)
         const addButton = this.createAddButton(
             targets.length > 1
-                ? () => this.toggleTargetMenu(targets, tableWrapper)
+                ? () => this.toggleTargetMenu(targets, tableWrapper, item, update, container)
                 : async () => {
                     try {
                         await targets[0].add();
@@ -266,14 +329,14 @@ export class TimelineDisplay {
      * mode d'affichage standard de la propriété à la place de la
      * timeline fusionnée.
      */
-    private async rerender(item: TimelineItem, update: (value: any) => Promise<void>, container: HTMLElement, priorityFiche?: any): Promise<void> {
+    private async rerender(item: TimelineItem, update: (value: any) => Promise<void>, container: HTMLElement, priority?: { local?: boolean; fiches?: any[] }): Promise<void> {
         try {
             let freshValues = await this.context.getPropertyValue?.(item.property);
             if (typeof freshValues === 'string') {
                 try { freshValues = JSON.parse(freshValues); } catch { freshValues = []; }
             }
             if (!Array.isArray(freshValues)) { freshValues = []; }
-            const fresh = await this.render(item, freshValues, update, priorityFiche);
+            const fresh = await this.render(item, freshValues, update, priority);
             container.replaceWith(fresh);
         } catch (error) {
             console.error('Timeline : erreur au re-rendu après écriture', error);
@@ -284,6 +347,7 @@ export class TimelineDisplay {
      * Ligne d'entrées d'ObjectProperty (journal local ou d'une autre
      * fiche) : cellules via fillDisplay de la sous-propriété, update
      * branché sur le couple (values, update) de la fiche propriétaire.
+     * Retourne aussi la cellule _source (accueil du badge de groupe).
      */
     private buildPropertyRow(
         entry: any,
@@ -291,9 +355,10 @@ export class TimelineDisplay {
         theirValues: any[],
         theirUpdate: (value: any) => Promise<void>,
         columns: TimelineColumnConfig[],
-        opts: { def: any; parentFiche: any; sourceLabel: string; onWrite: () => Promise<void> }
-    ): HTMLTableRowElement {
+        opts: { def: any; parentFiche: any; sourceLabel: string; onWrite: () => Promise<void>; groupMap?: Map<string, GroupMember[]> }
+    ): { element: HTMLTableRowElement; sourceTd: HTMLTableCellElement | null } {
         const row = document.createElement('tr');
+        let sourceTd: HTMLTableCellElement | null = null;
         for (const col of columns) {
             const td = document.createElement('td');
             if (col.property === '_source') {
@@ -302,6 +367,7 @@ export class TimelineDisplay {
                 } else {
                     td.textContent = opts.sourceLabel;
                 }
+                sourceTd = td;
             } else if (col.property === '_name') {
                 // Vide pour les lignes de propriété : l'origine est dans _source
             } else {
@@ -327,6 +393,18 @@ export class TimelineDisplay {
         this.vault?.app?.setIcon?.(deleteButton, 'circle-minus');
         deleteButton.classList.add('metadata-delete-button');
         deleteButton.onclick = async () => {
+            // Ligne d'un envoi groupé de plusieurs fiches : menu
+            // « partout » ou « seulement celle-ci »
+            const members = entry?.groupId ? opts.groupMap?.get(entry.groupId) : undefined;
+            if (members && members.length > 1) {
+                this.toggleDeleteMenu(deleteButton, members, {
+                    deleteOnly: async () => {
+                        await opts.def.removeProperty(theirValues, theirUpdate, index, undefined as any);
+                    },
+                    onWrite: opts.onWrite
+                });
+                return;
+            }
             try {
                 await opts.def.removeProperty(theirValues, theirUpdate, index, undefined as any);
             } catch (err) {
@@ -337,7 +415,60 @@ export class TimelineDisplay {
         };
         tdDelete.appendChild(deleteButton);
         row.appendChild(tdDelete);
-        return row;
+        return { element: row, sourceTd };
+    }
+
+    /**
+     * Menu de suppression d'une ligne d'envoi groupé : « Supprimer
+     * partout » retire l'entrée chez chaque fiche du groupe (erreurs
+     * isolées par fiche), « Supprimer seulement cette ligne » retire
+     * uniquement l'entrée locale. Un seul re-render à la fin.
+     */
+    private toggleDeleteMenu(
+        deleteButton: HTMLButtonElement,
+        members: GroupMember[],
+        handlers: { deleteOnly: () => Promise<void>; onWrite: () => Promise<void> }
+    ): void {
+        const cell = deleteButton.closest('td') ?? deleteButton.parentElement;
+        const existing = document.querySelector('.timeline-delete-menu');
+        if (existing) { existing.remove(); return; }
+        const menu = document.createElement('div');
+        menu.classList.add('timeline-delete-menu');
+
+        const everywhere = document.createElement('button');
+        everywhere.classList.add('timeline-delete-everywhere');
+        everywhere.textContent = `Supprimer partout (${members.length})`;
+        everywhere.onclick = async (e) => {
+            e.stopPropagation();
+            menu.remove();
+            for (const member of members) {
+                try {
+                    await member.def.removeProperty(member.values, member.update, member.index, undefined as any);
+                } catch (err) {
+                    console.error(`Timeline : échec de suppression groupée chez "${member.label}"`, err);
+                }
+            }
+            await handlers.onWrite();
+        };
+        menu.appendChild(everywhere);
+
+        const only = document.createElement('button');
+        only.classList.add('timeline-delete-only');
+        only.textContent = 'Supprimer seulement cette ligne';
+        only.onclick = async (e) => {
+            e.stopPropagation();
+            menu.remove();
+            try {
+                await handlers.deleteOnly();
+            } catch (err) {
+                console.error('Timeline : échec de suppression d\'une ligne', err);
+                return;
+            }
+            await handlers.onWrite();
+        };
+        menu.appendChild(only);
+
+        (cell as HTMLElement).appendChild(menu);
     }
 
     /**
@@ -469,14 +600,32 @@ export class TimelineDisplay {
 
     /**
      * Ouvre (ou referme) le menu « qui avez-vous contacté ? » quand
-     * plusieurs cibles éditables existent ; le choix déclenche l'ajout
-     * chez la cible (journal local ou fiche d'une source).
+     * plusieurs cibles éditables existent : ajout direct chez une cible,
+     * ou modale d'envoi groupé (une entrée identique chez plusieurs).
      */
-    private toggleTargetMenu(targets: EditableTarget[], wrapper: HTMLElement): void {
+    private toggleTargetMenu(
+        targets: EditableTarget[],
+        wrapper: HTMLElement,
+        item: TimelineItem,
+        update: (value: any) => Promise<void>,
+        container: HTMLElement
+    ): void {
         const existing = wrapper.querySelector('.timeline-add-target-menu');
         if (existing) { existing.remove(); return; }
         const menu = document.createElement('div');
         menu.classList.add('timeline-add-target-menu');
+
+        // Envoi groupé : modale (cibles multiples + template partagé)
+        const groupOption = document.createElement('button');
+        groupOption.classList.add('timeline-add-target', 'timeline-add-target-group');
+        groupOption.textContent = 'Envoi groupé...';
+        groupOption.onclick = (e) => {
+            e.stopPropagation();
+            menu.remove();
+            this.openGroupModal(targets, wrapper, item, update, container);
+        };
+        menu.appendChild(groupOption);
+
         for (const target of targets) {
             const option = document.createElement('button');
             option.classList.add('timeline-add-target');
@@ -495,6 +644,124 @@ export class TimelineDisplay {
             menu.appendChild(option);
         }
         wrapper.appendChild(menu);
+    }
+
+    /**
+     * Modale d'envoi groupé : cibles à cocher (Accueil + personnes),
+     * type de contact, description et date partagés. À la validation,
+     * une entrée identique — mêmes valeurs de template, même groupId
+     * invisible — est écrite chez chaque cible cochée (erreurs isolées,
+     * un seul re-render, nouvelles lignes en tête).
+     */
+    private openGroupModal(
+        targets: EditableTarget[],
+        wrapper: HTMLElement,
+        item: TimelineItem,
+        update: (value: any) => Promise<void>,
+        container: HTMLElement
+    ): void {
+        wrapper.querySelector('.timeline-add-target-menu')?.remove();
+        const existing = wrapper.querySelector('.timeline-group-modal');
+        if (existing) { existing.remove(); return; }
+
+        const modal = document.createElement('div');
+        modal.classList.add('timeline-group-modal');
+
+        // Cibles
+        const checkboxes: HTMLInputElement[] = [];
+        for (const target of targets) {
+            const row = document.createElement('label');
+            row.classList.add('timeline-group-target-row');
+            const checkbox = document.createElement('input');
+            checkbox.type = 'checkbox';
+            checkbox.classList.add('timeline-group-target');
+            checkbox.dataset.label = target.label;
+            checkboxes.push(checkbox);
+            row.appendChild(checkbox);
+            row.appendChild(document.createTextNode(` ${target.label}`));
+            modal.appendChild(row);
+        }
+
+        // Type de contact (options de la sous-propriété locale "type")
+        const typeDef: any = this.objectProperty.properties?.['type'];
+        if (typeDef?.options) {
+            const label = document.createElement('label');
+            label.classList.add('timeline-group-field');
+            const typeSelect = document.createElement('select');
+            typeSelect.classList.add('timeline-group-type');
+            const empty = document.createElement('option');
+            empty.value = '';
+            empty.textContent = typeDef.title ?? 'Type';
+            typeSelect.appendChild(empty);
+            for (const opt of typeDef.options) {
+                const option = document.createElement('option');
+                option.value = opt.name;
+                option.textContent = opt.name;
+                typeSelect.appendChild(option);
+            }
+            label.appendChild(typeSelect);
+            modal.appendChild(label);
+        }
+
+        // Description
+        const descLabel = document.createElement('label');
+        descLabel.classList.add('timeline-group-field');
+        const description = document.createElement('textarea');
+        description.classList.add('timeline-group-description');
+        description.placeholder = 'Description (copiée chez tous les contacts)';
+        descLabel.appendChild(description);
+        modal.appendChild(descLabel);
+
+        // Date (défaut : aujourd'hui)
+        const dateLabel = document.createElement('label');
+        dateLabel.classList.add('timeline-group-field');
+        const dateInput = document.createElement('input');
+        dateInput.type = 'date';
+        dateInput.classList.add('timeline-group-date');
+        const now = new Date();
+        dateInput.value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+        dateLabel.appendChild(dateInput);
+        modal.appendChild(dateLabel);
+
+        // Actions
+        const actions = document.createElement('div');
+        actions.classList.add('timeline-group-actions');
+        const cancelButton = document.createElement('button');
+        cancelButton.classList.add('timeline-group-cancel');
+        cancelButton.textContent = 'Annuler';
+        cancelButton.onclick = () => modal.remove();
+        actions.appendChild(cancelButton);
+        const addButton = document.createElement('button');
+        addButton.classList.add('timeline-group-add', 'mod-cta');
+        addButton.textContent = 'Ajouter';
+        addButton.onclick = async () => {
+            const checked = targets.filter((_, i) => checkboxes[i].checked);
+            if (!checked.length) { return; }
+            const groupId = (globalThis as any).crypto?.randomUUID?.()
+                ?? `grp-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+            const template: Record<string, any> = { groupId };
+            const typeSelect = modal.querySelector('.timeline-group-type') as HTMLSelectElement | null;
+            if (typeSelect?.value) { template.type = typeSelect.value; }
+            if (description.value) { template.description = description.value; }
+            if (dateInput.value) { template.date = dateInput.value; }
+
+            const priority: { local: boolean; fiches: any[] } = { local: false, fiches: [] };
+            for (const target of checked) {
+                try {
+                    await target.def!.addProperty(target.values, target.update, undefined as any, template);
+                    if (target.fiche) { priority.fiches.push(target.fiche); }
+                    else { priority.local = true; }
+                } catch (err) {
+                    console.error(`Timeline : échec d'ajout groupé chez "${target.label}"`, err);
+                }
+            }
+            modal.remove();
+            await this.rerender(item, update, container, priority);
+        };
+        actions.appendChild(addButton);
+        modal.appendChild(actions);
+
+        wrapper.appendChild(modal);
     }
 
     /**

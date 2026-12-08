@@ -352,7 +352,7 @@ describe('TimelineDisplay - sources génériques', () => {
         addButton.click();
 
         // Menu de cibles : Accueil (local) + Marie
-        const targets = [...element.querySelectorAll('.timeline-add-target')];
+        const targets = [...element.querySelectorAll('.timeline-add-target:not(.timeline-add-target-group)')];
         expect(targets.map((t) => t.textContent)).toEqual(['Accueil', 'Marie Pierre Cucivet']);
 
         // Choix de Marie : ajout chez elle, avec SES valeurs et SON update

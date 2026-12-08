@@ -155,7 +155,7 @@ describe('Timeline - nouvel élément à date égale en haut', () => {
         // Menu des cibles : Accueil + Théo
         const addButton = el.querySelector('.metadata-add-button') as HTMLButtonElement;
         addButton.click();
-        const targets = [...el.querySelectorAll('.timeline-add-target')] as HTMLElement[];
+        const targets = [...el.querySelectorAll('.timeline-add-target:not(.timeline-add-target-group)')] as HTMLElement[];
         expect(targets.map((t) => t.textContent)).toEqual(['Accueil', 'Théo Valex']);
 
         targets[1].click(); // ajout chez Théo

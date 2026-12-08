@@ -848,7 +848,10 @@ export class ObjectProperty extends Property{
       }
   
       // Fonction pour ajouter un objet
-      async addProperty(values : any, update : (value: any) => Promise<void>, container: HTMLDivElement) {
+      // template : valeurs initiales de la nouvelle entrée, par-dessus
+      // les défauts des sous-propriétés (ex: envoi groupé — date, type,
+      // description et groupId partagés entre plusieurs journaux)
+      async addProperty(values : any, update : (value: any) => Promise<void>, container: HTMLDivElement, template?: Record<string, any>) {
           let newObject: any = {};
           for (let prop of Object.values(this.properties)) {
             let defaultValue = prop.getDefaultValue()
@@ -887,8 +890,12 @@ export class ObjectProperty extends Property{
                 else {defaultValue = ""}
             }
             newObject[prop.name] = defaultValue
-        
-        }; 
+
+        };
+        // Valeurs du template par-dessus les défauts
+        if (template) {
+            Object.assign(newObject, template);
+        }
         // Valeurs par défaut
         // Work on a deep copy: `values` can be the LIVE metadata cache object
         // (or a live sub-array of it). Pushing into it in place poisons the
