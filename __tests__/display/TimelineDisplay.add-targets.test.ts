@@ -142,12 +142,13 @@ describe('TimelineDisplay - targets explicites (fromProperty + addTemplate)', ()
         groupOption.click();
         await new Promise(resolve => setTimeout(resolve, 20));
 
-        // Cocher Catherine, renseigner un type, valider
-        const checkboxes = [...element.querySelectorAll('.timeline-group-target')] as HTMLInputElement[];
+        // Cocher Catherine, renseigner un type, valider (la modale est
+        // un overlay rattaché au body)
+        const checkboxes = [...document.querySelectorAll('.timeline-group-target')] as HTMLInputElement[];
         checkboxes.forEach(cb => { if (cb.dataset.label === 'Catherine Boissier') { cb.checked = true; } });
-        const typeSelect = element.querySelector('.timeline-group-type') as HTMLSelectElement;
+        const typeSelect = document.querySelector('.timeline-group-type') as HTMLSelectElement;
         typeSelect.value = 'Email';
-        const addBtn = element.querySelector('.timeline-group-add') as HTMLElement;
+        const addBtn = document.querySelector('.timeline-group-add') as HTMLElement;
         addBtn.click();
         await new Promise(resolve => setTimeout(resolve, 50));
 

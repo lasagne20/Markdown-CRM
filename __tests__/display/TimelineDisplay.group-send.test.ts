@@ -81,6 +81,14 @@ const makeFiche = (name: string, path: string, store: Record<string, any>, def: 
 
 const flush = () => new Promise(r => setTimeout(r, 50));
 
+// La modale d'envoi groupé est un overlay plein écran rattaché au
+// body (cliquable même en bas de vue) - nettoyé entre les tests
+const openGroupModalFrom = async (el: HTMLElement) => {
+    el.querySelector('.metadata-add-button')!.click();
+    (el.querySelector('.timeline-add-target-group') as HTMLElement).click();
+    return document.querySelector('.timeline-group-modal') as HTMLElement;
+};
+
 describe('TimelineDisplay - envoi groupé de suivi', () => {
     let objectProperty: any;
     let vault: any;
@@ -124,6 +132,10 @@ describe('TimelineDisplay - envoi groupé de suivi', () => {
         display = new TimelineDisplay(objectProperty, vault, institution, async () => [marie, pauline]);
     });
 
+    afterEach(() => {
+        document.querySelector('.timeline-group-modal-backdrop')?.remove();
+    });
+
     const item: TimelineItem = {
         type: 'timeline',
         property: 'suivie',
@@ -146,7 +158,7 @@ describe('TimelineDisplay - envoi groupé de suivi', () => {
         expect(groupOption.textContent).toContain('Envoi groupé');
 
         groupOption.click();
-        const modal = el.querySelector('.timeline-group-modal') as HTMLElement;
+        const modal = document.querySelector('.timeline-group-modal') as HTMLElement;
         expect(modal).not.toBeNull();
         // cibles : Accueil + les 2 personnes
         const checkboxes = [...modal.querySelectorAll('.timeline-group-target')] as HTMLInputElement[];
@@ -161,9 +173,7 @@ describe('TimelineDisplay - envoi groupé de suivi', () => {
 
     test("PLANTE : envoi groupé écrit une entrée identique (template + même groupId) chez chaque cible cochée", async () => {
         const el = await display.render(item, [], localUpdate);
-        el.querySelector('.metadata-add-button')!.click();
-        (el.querySelector('.timeline-add-target-group') as HTMLElement).click();
-        const modal = el.querySelector('.timeline-group-modal') as HTMLElement;
+        const modal = await openGroupModalFrom(el);
 
         const checkboxes = [...modal.querySelectorAll('.timeline-group-target')] as HTMLInputElement[];
         checkboxes[0].checked = true; // Accueil
@@ -194,9 +204,7 @@ describe('TimelineDisplay - envoi groupé de suivi', () => {
 
     test("PLANTE : une cible qui plante n'empêche pas l'écriture chez les autres", async () => {
         const el = await display.render(item, [], localUpdate);
-        el.querySelector('.metadata-add-button')!.click();
-        (el.querySelector('.timeline-add-target-group') as HTMLElement).click();
-        const modal = el.querySelector('.timeline-group-modal') as HTMLElement;
+        const modal = await openGroupModalFrom(el);
 
         marie.updatePropertyValue.mockRejectedValue(new Error('fichier verrouillé'));
         const checkboxes = [...modal.querySelectorAll('.timeline-group-target')] as HTMLInputElement[];

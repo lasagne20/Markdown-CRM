@@ -29,6 +29,8 @@ export interface TimelineSourceConfig {
     smartFilter?: 'all' | 'children' | 'parent' | 'siblings' | 'roots';
     conditions?: any[];
     groups?: any[];
+    /** Opérateur des groupes hiérarchiques : OR (union) ou AND (défaut) */
+    operator?: 'AND' | 'OR';
     /**
      * ObjectProperty de chaque fiche résolue : une ligne par entrée,
      * éditable avec write-back chez la fiche. Absent : les fiches
@@ -827,11 +829,20 @@ export class TimelineDisplay {
         container: HTMLElement
     ): void {
         wrapper.querySelector('.timeline-add-target-menu')?.remove();
-        const existing = wrapper.querySelector('.timeline-group-modal');
+        // Overlay plein écran : la modale reste cliquable même quand la
+        // timeline est en bas de la vue (un positionnement absolu dans
+        // le tableau est rogné par les conteneurs parents dans Obsidian)
+        const existing = document.querySelector('.timeline-group-modal-backdrop');
         if (existing) { existing.remove(); return; }
+
+        const backdrop = document.createElement('div');
+        backdrop.classList.add('timeline-group-modal-backdrop');
+        backdrop.onclick = () => backdrop.remove();
 
         const modal = document.createElement('div');
         modal.classList.add('timeline-group-modal');
+        modal.onclick = (e) => e.stopPropagation();
+        backdrop.appendChild(modal);
 
         // Cibles
         const checkboxes: HTMLInputElement[] = [];
@@ -895,11 +906,11 @@ export class TimelineDisplay {
         const cancelButton = document.createElement('button');
         cancelButton.classList.add('timeline-group-cancel');
         cancelButton.textContent = 'Annuler';
-        cancelButton.onclick = () => modal.remove();
+        cancelButton.onclick = () => backdrop.remove();
         actions.appendChild(cancelButton);
         const addButton = document.createElement('button');
         addButton.classList.add('timeline-group-add', 'mod-cta');
-        addButton.textContent = 'Ajouter';
+        addButton.textContent = 'Envoyer';
         addButton.onclick = async () => {
             const checked = targets.filter((_, i) => checkboxes[i].checked);
             if (!checked.length) { return; }
@@ -924,13 +935,13 @@ export class TimelineDisplay {
                     console.error(`Timeline : échec d'ajout groupé chez "${target.label}"`, err);
                 }
             }
-            modal.remove();
+            backdrop.remove();
             await this.rerender(item, update, container, priority);
         };
         actions.appendChild(addButton);
         modal.appendChild(actions);
 
-        wrapper.appendChild(modal);
+        document.body.appendChild(backdrop);
     }
 
     /**

@@ -149,11 +149,11 @@ describe('TimelineDisplay - addTemplate au niveau source', () => {
         groupOption.click();
         await new Promise(resolve => setTimeout(resolve, 20));
 
-        const checkboxes = [...element.querySelectorAll('.timeline-group-target')] as HTMLInputElement[];
+        const checkboxes = [...document.querySelectorAll('.timeline-group-target')] as HTMLInputElement[];
         checkboxes.forEach(cb => { if (cb.dataset.label === 'Alain Maffet') { cb.checked = true; } });
-        const typeSelect = element.querySelector('.timeline-group-type') as HTMLSelectElement;
+        const typeSelect = document.querySelector('.timeline-group-type') as HTMLSelectElement;
         typeSelect.value = 'Email';
-        const addBtn = element.querySelector('.timeline-group-add') as HTMLElement;
+        const addBtn = document.querySelector('.timeline-group-add') as HTMLElement;
         addBtn.click();
         await new Promise(resolve => setTimeout(resolve, 50));
 
