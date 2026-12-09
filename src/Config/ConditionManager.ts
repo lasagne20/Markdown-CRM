@@ -171,11 +171,26 @@ export type PropertyCondition =
     | IsNotEmptyCondition;
 
 /**
+ * Current link condition - Check if the INSTANCE is listed in a property
+ * (possibly nested, ex: "clients.contacts") of the CURRENT document.
+ * Miroir du directLink (qui vérifie que l'instance pointe vers le
+ * courant) : utile pour lister les fiches référencées PAR la fiche
+ * courante (ex: les contacts des clients/financeurs d'une action).
+ */
+export interface CurrentLinkCondition {
+    conditionType: 'currentLink';
+    /** Chemin dans la fiche courante listant des liens (ex: "clients.contacts") */
+    linkProperty?: string;
+    not?: boolean;
+}
+
+/**
  * Union type for all possible conditions
  */
-export type Condition = 
+export type Condition =
     | PropertyCondition
     | DirectLinkCondition
+    | CurrentLinkCondition
     | UndirectLinkCondition
     | RelatedClassCondition;
 
@@ -196,6 +211,13 @@ export class ConditionManager {
      *        entrée clients filtré par le client de cette même entrée)
      */
     async evaluateCondition(condition: Condition, instance: Classe, currentDocument?: Classe, entryContext?: any): Promise<boolean> {
+        // Check if this is a CurrentLinkCondition (miroir du directLink :
+        // l'instance est listée DANS une propriété de la fiche courante)
+        if ('conditionType' in condition && condition.conditionType === 'currentLink') {
+            const result = await this.evaluateCurrentLinkCondition(condition as CurrentLinkCondition, instance, currentDocument);
+            return (condition as any).not ? !result : result;
+        }
+
         // Check if this is a DirectLinkCondition
         if ('conditionType' in condition && condition.conditionType === 'directLink') {
             const result = await this.evaluateDirectLinkCondition(condition, instance, currentDocument);
@@ -500,6 +522,36 @@ export class ConditionManager {
      * Checks if the instance has a direct link to the current document
      * @param currentDocument The current document to check links against
      */
+    /**
+     * Evaluate a CurrentLinkCondition : l'instance est-elle listée dans
+     * la propriété linkProperty de la fiche COURANTE ? Miroir du
+     * directLink (qui teste si l'instance pointe vers le courant).
+     * Les chemins pointés sur des ObjectProperty renvoient des tableaux
+     * imbriqués (une valeur par entrée, ex: une liste de contacts par
+     * entrée clients) : aplatissement en liste plate de liens.
+     */
+    private async evaluateCurrentLinkCondition(condition: CurrentLinkCondition, instance: Classe, currentDocument?: Classe): Promise<boolean> {
+        if (!currentDocument) {
+            console.warn('CurrentLinkCondition requires currentDocument to be provided');
+            return false;
+        }
+
+        const instanceFileName = instance.getName();
+        const instanceFilePath = instance.getPath() || '';
+
+        if (!condition.linkProperty) {
+            console.warn('CurrentLinkCondition requires a linkProperty (ex: "clients.contacts")');
+            return false;
+        }
+
+        const containerValue = await this.getPropertyValue(currentDocument, condition.linkProperty);
+        const flatten = (value: any): any[] =>
+            Array.isArray(value) ? value.flatMap(flatten) : [value];
+        const links = containerValue == null ? [] : flatten(containerValue);
+
+        return this.hasLinkToDocument(links, instanceFileName, instanceFilePath);
+    }
+
     private async evaluateDirectLinkCondition(condition: DirectLinkCondition, instance: Classe, currentDocument?: Classe): Promise<boolean> {
         if (!currentDocument) {
             console.warn('DirectLinkCondition requires currentDocument to be provided');

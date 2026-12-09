@@ -356,8 +356,9 @@ describe('TimelineDisplay - sources génériques', () => {
         expect(targets.map((t) => t.textContent)).toEqual(['Accueil', 'Marie Pierre Cucivet']);
 
         // Choix de Marie : ajout chez elle, avec SES valeurs et SON update
+        // (4e argument = template de la source, absent ici)
         (targets[1] as HTMLButtonElement).click();
-        expect(marieDef.addProperty).toHaveBeenCalledWith(marieValues, expect.any(Function), undefined);
+        expect(marieDef.addProperty).toHaveBeenCalledWith(marieValues, expect.any(Function), undefined, undefined);
         expect(objectProperty.addProperty).not.toHaveBeenCalled();
     });
 

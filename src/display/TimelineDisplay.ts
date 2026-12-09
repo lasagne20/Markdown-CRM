@@ -58,6 +58,13 @@ export interface TimelineSourceConfig {
      * détruirait ses autres entrées.
      */
     entryConditions?: { property: string; type?: string; value: string }[];
+    /**
+     * Valeurs initiales des nouvelles entrées ajoutées via le bouton +
+     * sur les cibles de cette source ; "$current" est remplacé par le nom
+     * de la fiche courante (ex: { action: "[[$current]]" } lie la
+     * nouvelle entrée à l'action)
+     */
+    addTemplate?: Record<string, any>;
 }
 
 export interface TimelineColumnConfig {
@@ -301,14 +308,18 @@ export class TimelineDisplay {
                             await fiche.updatePropertyValue?.(source.property!, newValues);
                         };
                     if (!entryFiltered) {
+                        // Template des nouvelles entrées pour les cibles de
+                        // cette source (ex: lien action [[$current]])
+                        const sourceAddTemplate = this.resolveTemplateValues(source.addTemplate);
                         targets.push({
                             label: fiche.getName?.() ?? '',
                             fiche,
                             def,
                             values: theirValues,
                             update: theirUpdate,
+                            addTemplate: sourceAddTemplate,
                             add: async () => {
-                                await def.addProperty(theirValues, theirUpdate, undefined as any);
+                                await def.addProperty(theirValues, theirUpdate, undefined as any, sourceAddTemplate);
                                 // Priorité à la fiche ciblée : la nouvelle ligne
                                 // reste en haut même à date égale
                                 await this.rerender(item, update, container, { fiches: [fiche] });
