@@ -1,26 +1,29 @@
 /**
- * Obsidian CRM Bridge - background Thunderbird
+ * Obsidian CRM Bridge v1.1 - background Thunderbird
  *
- * Le plugin Obsidian CRM fait tourner un petit serveur HTTP local
- * (127.0.0.1:4590). Ce script le sonde toutes les 500 ms :
+ * Protocole v2 (requête/réponse) avec le plugin Obsidian CRM :
  *
- *  - commande { to, subject, body } recue :
- *    - un mail existe deja avec ce contact (recu OU envoye, le plus
- *      recent) -> messenger.compose.beginReply : vraie reponse dans le
- *      fil (In-Reply-To/References corrects), corps du template injecte
- *      AU-DESSUS du texte cite
- *    - aucun historique -> nouveau message pre-rempli (nouveau fil)
+ *  - GET /poll sur http://127.0.0.1:4590, toutes les 500 ms :
+ *    - { type: "history", requestId, address } : la liste des derniers
+ *      mails échangés avec l'adresse (RECUS via query author + ENVOYES
+ *      via scan des dossiers "sent", indépendant de la version de
+ *      Thunderbird) est renvoyée par POST /result { requestId, threads }
+ *    - { type: "send", to, subject, body, messageId? } : ouvre la
+ *      réponse sur le fil choisi (messageId), injecte le corps du
+ *      template au-dessus du texte cité, force le premier plan.
+ *      Sans messageId : nouveau fil. Fire-and-forget dans les deux cas.
  *
- * Robustesse de la boucle de sondage : l'envoi est DETACHE du sondage
- * (fire-and-forget) — un appel compose.beginReply/getComposeDetails qui
- * reste pendu ne doit JAMAIS arreter le cycle — et le fetch est limite
- * dans le temps (AbortController) car une connection morte peut aussi
- * geler la boucle.
+ * Robustesse : l'envoi et la recherche sont détachés du cycle de sondage
+ * (un appel compose qui reste pendu ne doit jamais arrêter le cycle) et
+ * le fetch est limité dans le temps (AbortController).
  */
 
-const POLL_URL = 'http://127.0.0.1:4590/poll';
+const BRIDGE_BASE = 'http://127.0.0.1:4590';
+const POLL_URL = BRIDGE_BASE + '/poll';
 const POLL_INTERVAL_MS = 500;
 const FETCH_TIMEOUT_MS = 4000;
+const HISTORY_SINCE_MS = 365 * 24 * 3600 * 1000;
+const MAX_THREADS = 8;
 
 let polling = false;
 
@@ -32,12 +35,19 @@ async function poll() {
     const res = await fetch(POLL_URL, { cache: 'no-store', signal: controller.signal });
     clearTimeout(timer);
     if (res.ok) {
-      const cmd = await res.json();
-      if (cmd && cmd.to) {
+      const item = await res.json();
+      if (item && item.type === 'history') {
+        // Requête/réponse, mais détachée du cycle de sondage
+        handleHistory(item)
+          .then((threads) => postResult(item.requestId, threads))
+          .catch((e) => {
+            console.error('Obsidian CRM Bridge: handleHistory a echoue', e);
+            postResult(item.requestId, []);
+          });
+      } else if (item && item.type === 'send') {
         // Fire-and-forget : l'ouverture de la fenêtre Thunderbird ne
-        // doit jamais bloquer le prochain sondage. Un await ici tuait
-        // la boucle si beginReply restait pendu.
-        handleSend(cmd).catch((e) => {
+        // doit jamais bloquer le prochain sondage.
+        handleSend(item).catch((e) => {
           console.error('Obsidian CRM Bridge: handleSend a echoue', e);
         });
       }
@@ -49,40 +59,119 @@ async function poll() {
   setTimeout(poll, POLL_INTERVAL_MS);
 }
 
-/** Le message le plus recent echange avec cette adresse (recu ou envoye). */
-async function findLatestMessage(address) {
-  const candidates = [];
-  // Recus de ce contact : "author" (cle documentee de toutes les
-  // versions). Envoyes a ce contact : "to" (support recent ; si la
-  // version de Thunderbird ne le connait pas, l'erreur est isolee et
-  // on garde les recus).
-  for (const queryInfo of [{ to: address }, { author: address }]) {
-    try {
-      const page = await messenger.messages.query(queryInfo);
-      if (page && page.messages) {
-        candidates.push(...page.messages);
-      }
-    } catch (e) {
-      console.error('Obsidian CRM Bridge: messages.query a echoue pour', queryInfo, e);
-    }
+/** Renvoie au pont le résultat d'une requête d'historique. */
+async function postResult(requestId, threads) {
+  try {
+    await fetch(BRIDGE_BASE + '/result', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ requestId, threads })
+    });
+  } catch (e) {
+    console.error('Obsidian CRM Bridge: postResult a echoue', e);
   }
-  if (!candidates.length) {
-    console.log('Obsidian CRM Bridge: aucun mail precedent avec ' + address + ', nouveau fil');
-    return null;
-  }
-  candidates.sort((a, b) => {
-    const da = a.date && a.date.getTime ? a.date.getTime() : 0;
-    const db = b.date && b.date.getTime ? b.date.getTime() : 0;
-    return db - da;
-  });
-  console.log('Obsidian CRM Bridge: ' + candidates.length + ' mails trouves avec ' + address);
-  return candidates[0];
 }
 
-async function handleSend(cmd) {
+/**
+ * Derniers mails échangés avec l'adresse :
+ * - recus du contact : query author (clé documentée de toutes versions)
+ * - envoyés au contact : scan des dossiers "sent" de chaque compte,
+ *   filtrés par destinataire (query "to" n'existe que dans les
+ *   versions récentes, le scan marche partout)
+ */
+async function handleHistory(item) {
+  const since = new Date(Date.now() - HISTORY_SINCE_MS);
+  const address = String(item.address || '').toLowerCase();
+  const candidates = [];
+  const seen = new Set();
+
+  // Recus de ce contact
+  try {
+    const page = await messenger.messages.query({ author: item.address, fromDate: since });
+    for (const m of page.messages || []) {
+      candidates.push({ m, direction: 'in' });
+    }
+  } catch (e) {
+    console.error('Obsidian CRM Bridge: query author a echoue', e);
+  }
+
+  // Envoyes a ce contact : tous les dossiers "sent", tous les comptes
+  try {
+    const accounts = await messenger.accounts.list(true);
+    const sentFolders = [];
+    for (const account of accounts || []) {
+      collectSentFolders(account.folders || [], sentFolders);
+    }
+    for (const folder of sentFolders) {
+      try {
+        const page = await messenger.messages.query({ folderId: folder.id, fromDate: since });
+        for (const m of page.messages || []) {
+          const recips = String(m.recipients || '').toLowerCase();
+          if (recips.includes(address)) {
+            candidates.push({ m, direction: 'out' });
+          }
+        }
+      } catch (e) {
+        console.error('Obsidian CRM Bridge: scan du dossier envoye a echoue', folder.name, e);
+      }
+    }
+  } catch (e) {
+    console.error('Obsidian CRM Bridge: accounts.list a echoue', e);
+  }
+
+  candidates.sort((a, b) => {
+    const da = a.m.date && a.m.date.getTime ? a.m.date.getTime() : 0;
+    const db = b.m.date && b.m.date.getTime ? b.m.date.getTime() : 0;
+    return db - da;
+  });
+
+  const threads = [];
+  for (const c of candidates) {
+    if (threads.length >= MAX_THREADS) { break; }
+    if (seen.has(c.m.id)) { continue; }
+    seen.add(c.m.id);
+    threads.push({
+      id: c.m.id,
+      date: c.m.date ? c.m.date.toISOString() : '',
+      subject: c.m.subject || '(sans objet)',
+      direction: c.direction
+    });
+  }
+  console.log('Obsidian CRM Bridge: ' + threads.length + ' mails trouves avec ' + item.address);
+  return threads;
+}
+
+/** Collecte récursive des dossiers de type "sent" (envoyés). */
+function collectSentFolders(folder, out) {
+  if (!folder) { return; }
+  if (Array.isArray(folder)) {
+    folder.forEach((f) => collectSentFolders(f, out));
+    return;
+  }
+  if (folder.type === 'sent') { out.push(folder); }
+  for (const sub of folder.subFolders || []) {
+    collectSentFolders(sub, out);
+  }
+}
+
+async function handleSend(item) {
+  // Fil choisi dans le modal Obsidian : réponse directe dessus
+  if (item.messageId != null) {
+    try {
+      const tab = await messenger.compose.beginReply(item.messageId);
+      await injectBody(tab, item.body);
+      await focusCompose(tab);
+      console.log('Obsidian CRM Bridge: reponse ouverte (fil choisi) pour ' + item.to);
+      return;
+    } catch (e) {
+      console.error('Obsidian CRM Bridge: beginReply sur le fil choisi a echoue, repli auto', e);
+    }
+  }
+
+  // Sans fil choisi : le dernier mail échangé, sinon nouveau message
   let last = null;
   try {
-    last = await findLatestMessage(cmd.to);
+    last = await findLatestMessage(item.to);
   } catch (e) {
     console.error('Obsidian CRM Bridge: recherche du fil a echoue', e);
   }
@@ -90,48 +179,29 @@ async function handleSend(cmd) {
   if (last) {
     try {
       const tab = await messenger.compose.beginReply(last.id);
-      await injectBody(tab, cmd.body);
+      await injectBody(tab, item.body);
       await focusCompose(tab);
-      console.log('Obsidian CRM Bridge: reponse ouverte pour ' + cmd.to);
+      console.log('Obsidian CRM Bridge: reponse ouverte pour ' + item.to);
       return;
     } catch (e) {
-      // Repli : la reponse dans le fil a echoue, on ouvre un nouveau
-      // message pre-rempli plutot que de perdre l'envoi
       console.error('Obsidian CRM Bridge: beginReply a echoue, nouveau message', e);
     }
   }
 
   const tab = await messenger.compose.beginNew({
-    to: cmd.to,
-    subject: cmd.subject || '',
-    body: textToHtml(cmd.body || '')
+    to: item.to,
+    subject: item.subject || '',
+    body: textToHtml(item.body || '')
   });
   await focusCompose(tab);
-  console.log('Obsidian CRM Bridge: nouveau message ouvert pour ' + cmd.to);
+  console.log('Obsidian CRM Bridge: nouveau message ouvert pour ' + item.to);
 }
 
-/**
- * Amene la fenetre de composition au premier plan : sans cela Thunderbird
- * l'ouvre en arriere-plan (derriere Obsidian) et elle reste invisible
- * jusqu'a ce qu'on la cherche. drawAttention la fait clignoter dans la
- * barre des taches si Windows bloque le vol de focus.
- */
-async function focusCompose(tab) {
-  try {
-    if (tab && tab.windowId != null) {
-      await messenger.windows.update(tab.windowId, {
-        focused: true,
-        drawAttention: true
-      });
-    }
-    if (tab && tab.id != null) {
-      try {
-        await messenger.tabs.update(tab.id, { active: true });
-      } catch (e) { /* compose dans une fenetre dediee : rien a activer */ }
-    }
-  } catch (e) {
-    console.error('Obsidian CRM Bridge: impossible de mettre la fenetre au premier plan', e);
-  }
+/** Le message le plus recent echange avec cette adresse (recu ou envoye). */
+async function findLatestMessage(address) {
+  const threads = await handleHistory({ address });
+  if (!threads.length) { return null; }
+  return { id: threads[0].id };
 }
 
 /** Injecte le corps du template au-dessus du texte cite de la reponse. */
@@ -150,6 +220,44 @@ async function injectBody(tab, body) {
   } catch (e) {
     console.error('Obsidian CRM Bridge: injection du corps a echoue', e);
   }
+}
+
+/**
+ * Amene la fenetre de composition au premier plan. beginReply ne renvoie
+ * pas toujours un tab complet selon les versions de Thunderbird : le
+ * repli passe par windows.getAll({windowTypes: ["messageCompose"]}) et
+ * remonte la plus recente. drawAttention la fait clignoter dans la
+ * barre des taches si Windows bloque le vol de focus.
+ */
+async function focusCompose(tab) {
+  let focused = false;
+  try {
+    if (tab && tab.windowId != null) {
+      await messenger.windows.update(tab.windowId, {
+        focused: true,
+        drawAttention: true
+      });
+      focused = true;
+    }
+  } catch (e) {
+    console.error('Obsidian CRM Bridge: focus via tab a echoue', e);
+  }
+  if (!focused) {
+    try {
+      const wins = await messenger.windows.getAll({ windowTypes: ['messageCompose'] });
+      if (wins && wins.length) {
+        const target = wins[wins.length - 1];
+        await messenger.windows.update(target.id, { focused: true, drawAttention: true });
+      }
+    } catch (e) {
+      console.error('Obsidian CRM Bridge: focus via windows.getAll a echoue', e);
+    }
+  }
+  try {
+    if (tab && tab.id != null) {
+      await messenger.tabs.update(tab.id, { active: true });
+    }
+  } catch (e) { /* compose dans une fenetre dediee : rien a activer */ }
 }
 
 function textToHtml(text) {

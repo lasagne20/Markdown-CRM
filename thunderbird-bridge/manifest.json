@@ -1,8 +1,8 @@
 {
   "manifest_version": 2,
   "name": "Obsidian CRM Bridge",
-  "version": "1.0.3",
-  "description": "Reçoit les commandes d'envoi du plugin Obsidian CRM : ouvre une vraie réponse dans le fil du dernier mail échangé avec le contact, corps du template pré-rempli.",
+  "version": "1.1.0",
+  "description": "Reçoit les commandes du plugin Obsidian CRM : liste l'historique d'un contact (reçus et envoyés), ouvre la réponse dans le fil choisi avec le corps du template pré-rempli.",
   "permissions": [
     "compose",
     "messagesRead",
