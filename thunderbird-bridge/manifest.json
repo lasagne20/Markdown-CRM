@@ -1,0 +1,22 @@
+{
+  "manifest_version": 2,
+  "name": "Obsidian CRM Bridge",
+  "version": "1.0.0",
+  "description": "Reçoit les commandes d'envoi du plugin Obsidian CRM : ouvre une vraie réponse dans le fil du dernier mail échangé avec le contact, corps du template pré-rempli.",
+  "permissions": [
+    "compose",
+    "messagesRead",
+    "accountsRead",
+    "http://127.0.0.1/*",
+    "http://localhost/*"
+  ],
+  "background": {
+    "scripts": ["background.js"]
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "obsidian-crm-bridge@markdown-crm",
+      "strict_min_version": "115.0"
+    }
+  }
+}

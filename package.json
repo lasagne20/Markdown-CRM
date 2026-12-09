@@ -12,6 +12,7 @@
     "build": "node __tests__/integration/visual-interface/build.js",
     "build:tsc": "tsc",
     "build:watch": "tsc --watch",
+    "build:bridge": "powershell -NoProfile -Command \"Compress-Archive -Path 'thunderbird-bridge/manifest.json','thunderbird-bridge/background.js' -DestinationPath 'thunderbird-bridge/obsidian-crm-bridge.zip' -Force; Move-Item -Path 'thunderbird-bridge/obsidian-crm-bridge.zip' -Destination 'thunderbird-bridge/obsidian-crm-bridge.xpi' -Force\"",
     "admin": "node __tests__/integration/visual-interface/admin-server.js"
   },
   "keywords": [

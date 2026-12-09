@@ -54,3 +54,4 @@ logs/
 # Cache files
 .jest-cache/
 __tests__/integration/visual-interface/vault/*
+thunderbird-bridge/obsidian-crm-bridge.xpi
