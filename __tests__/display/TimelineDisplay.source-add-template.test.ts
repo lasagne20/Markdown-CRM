@@ -82,6 +82,14 @@ describe('TimelineDisplay - addTemplate au niveau source', () => {
                 ],
                 sources: [{
                     class: 'Personne',
+                    // Groupes OU comme Action.yaml : l'operator DOIT
+                    // arriver jusqu'à la résolution de source (régression :
+                    // il était perdu et retombait sur AND)
+                    operator: 'OR',
+                    groups: [
+                        { conditions: [{ conditionType: 'currentLink', linkProperty: 'clients.contacts' } as any] },
+                        { conditions: [{ conditionType: 'currentLink', linkProperty: 'financeurs.contacts' } as any] }
+                    ],
                     property: 'suivie',
                     addTemplate: { action: '[[$current]]' }
                 }],
@@ -91,6 +99,14 @@ describe('TimelineDisplay - addTemplate au niveau source', () => {
             async () => undefined
         );
     };
+
+    test('operator de la source transmis à la résolution (sinon OU -> AND)', async () => {
+        await renderTimeline();
+        expect(resolveSource).toHaveBeenCalledWith(
+            expect.objectContaining({ class: 'Personne', operator: 'OR' }),
+            expect.anything()
+        );
+    });
 
     test('le menu du + propose Accueil + les fiches de la source', async () => {
         const element = await renderTimeline();

@@ -280,7 +280,11 @@ export class TimelineDisplay {
         for (const source of sources) {
             const fiches = source.class
                 ? await this.resolveSource(
-                    { class: source.class, smartFilter: source.smartFilter, conditions: source.conditions, groups: source.groups },
+                    // operator DOIT être transmis : getFilesForTable le
+                    // lit pour les groupes hiérarchiques (OU/AND) — sans
+                    // lui, un "operator: OR" de config retombe sur AND
+                    // et la source ne résout quasiment aucune fiche
+                    { class: source.class, smartFilter: source.smartFilter, conditions: source.conditions, groups: source.groups, operator: source.operator },
                     this.context
                 )
                 : [this.context];
