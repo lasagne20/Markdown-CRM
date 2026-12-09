@@ -217,25 +217,36 @@ async function closeDecoyCompose(marker, attempt) {
     for (const win of wins || []) {
       try {
         const details = await messenger.compose.getComposeDetails(win.id);
+        if (attempt === 0) {
+          console.log('Obsidian CRM Bridge: composition ouverte sujet="' + details.subject + '"');
+        }
         if (String(details.subject || '').startsWith(marker)) {
-          // Vider avant de fermer : contenu vide => pas d'invite brouillon
-          await messenger.compose.setComposeDetails(win.id, {
-            to: '',
-            subject: '',
-            body: '',
-            plainTextBody: ''
-          });
+          // Vider avant de fermer : contenu vide => pas d'invite
+          // "enregistrer le brouillon ?". NB: body et plainTextBody ne
+          // peuvent PAS être passés ensemble (setComposeDetails refuse).
+          const clearFields = { to: '', subject: '' };
+          if (details.isPlainText) {
+            clearFields.plainTextBody = '';
+          } else {
+            clearFields.body = '';
+          }
+          await messenger.compose.setComposeDetails(win.id, clearFields);
           await messenger.windows.remove(win.id);
           console.log('Obsidian CRM Bridge: decoy ferme');
           return;
         }
-      } catch (e) { /* fenêtre non prête : on réessaie */ }
+      } catch (e) {
+        // fenêtre non prête : on réessaie
+        console.error('Obsidian CRM Bridge: decoy pas encore accessible', e);
+      }
     }
   } catch (e) {
     console.error('Obsidian CRM Bridge: recherche du decoy a echoue', e);
   }
   if (attempt < 20) {
     setTimeout(() => closeDecoyCompose(marker, attempt + 1), 500);
+  } else {
+    console.error('Obsidian CRM Bridge: decoy introuvable apres 10 s, il reste ouvert');
   }
 }
 
