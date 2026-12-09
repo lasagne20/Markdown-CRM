@@ -160,6 +160,8 @@ function collectSentFolders(folder, out) {
 }
 
 async function handleSend(item) {
+  const isGroup = Array.isArray(item.to);
+
   // Fil choisi dans le modal Obsidian : réponse directe dessus
   if (item.messageId != null) {
     try {
@@ -171,6 +173,19 @@ async function handleSend(item) {
     } catch (e) {
       console.error('Obsidian CRM Bridge: beginReply sur le fil choisi a echoue, repli auto', e);
     }
+  }
+
+  // Envoi groupe (plusieurs destinataires) : nouveau message direct,
+  // jamais de repli sur un fil (on ne peut repondre qu'a un seul fil)
+  if (isGroup) {
+    const tab = await messenger.compose.beginNew({
+      to: item.to,
+      subject: item.subject || '',
+      body: textToHtml(item.body || '')
+    });
+    await focusCompose(tab);
+    console.log('Obsidian CRM Bridge: nouveau message groupe ouvert (' + item.to.length + ' destinataires)');
+    return;
   }
 
   // Sans fil choisi : le dernier mail échangé, sinon nouveau message
