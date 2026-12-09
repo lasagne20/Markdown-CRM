@@ -10,24 +10,41 @@
  *      fil (In-Reply-To/References corrects), corps du template injecte
  *      AU-DESSUS du texte cite
  *    - aucun historique -> nouveau message pre-rempli (nouveau fil)
+ *
+ * Robustesse de la boucle de sondage : l'envoi est DETACHE du sondage
+ * (fire-and-forget) — un appel compose.beginReply/getComposeDetails qui
+ * reste pendu ne doit JAMAIS arreter le cycle — et le fetch est limite
+ * dans le temps (AbortController) car une connection morte peut aussi
+ * geler la boucle.
  */
 
 const POLL_URL = 'http://127.0.0.1:4590/poll';
 const POLL_INTERVAL_MS = 1500;
+const FETCH_TIMEOUT_MS = 4000;
 
 let polling = false;
 
 async function poll() {
   try {
-    const res = await fetch(POLL_URL, { cache: 'no-store' });
+    // AbortController : une connection morte ne doit pas geler le cycle
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+    const res = await fetch(POLL_URL, { cache: 'no-store', signal: controller.signal });
+    clearTimeout(timer);
     if (res.ok) {
       const cmd = await res.json();
       if (cmd && cmd.to) {
-        await handleSend(cmd);
+        // Fire-and-forget : l'ouverture de la fenêtre Thunderbird ne
+        // doit jamais bloquer le prochain sondage. Un await ici tuait
+        // la boucle si beginReply restait pendu.
+        handleSend(cmd).catch((e) => {
+          console.error('Obsidian CRM Bridge: handleSend a echoue', e);
+        });
       }
     }
   } catch (e) {
-    // Obsidian ou le plugin CRM n'est pas lance : silencieux
+    // Obsidian ou le plugin CRM n'est pas lance, ou fetch interrompu :
+    // silencieux, le cycle continue
   }
   setTimeout(poll, POLL_INTERVAL_MS);
 }
@@ -63,15 +80,24 @@ async function handleSend(cmd) {
   }
 
   if (last) {
-    const tab = await messenger.compose.beginReply(last.id);
-    await injectBody(tab, cmd.body);
-  } else {
-    await messenger.compose.beginNew({
-      to: cmd.to,
-      subject: cmd.subject || '',
-      body: textToHtml(cmd.body || '')
-    });
+    try {
+      const tab = await messenger.compose.beginReply(last.id);
+      await injectBody(tab, cmd.body);
+      console.log('Obsidian CRM Bridge: reponse ouverte pour ' + cmd.to);
+      return;
+    } catch (e) {
+      // Repli : la reponse dans le fil a echoue, on ouvre un nouveau
+      // message pre-rempli plutot que de perdre l'envoi
+      console.error('Obsidian CRM Bridge: beginReply a echoue, nouveau message', e);
+    }
   }
+
+  await messenger.compose.beginNew({
+    to: cmd.to,
+    subject: cmd.subject || '',
+    body: textToHtml(cmd.body || '')
+  });
+  console.log('Obsidian CRM Bridge: nouveau message ouvert pour ' + cmd.to);
 }
 
 /** Injecte le corps du template au-dessus du texte cite de la reponse. */
