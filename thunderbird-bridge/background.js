@@ -1,5 +1,5 @@
 /**
- * Obsidian CRM Bridge v1.1 - background Thunderbird
+ * Obsidian CRM Bridge v1.3 - background Thunderbird
  *
  * Protocole v2 (requête/réponse) avec le plugin Obsidian CRM :
  *
@@ -10,8 +10,13 @@
  *      Thunderbird) est renvoyée par POST /result { requestId, threads }
  *    - { type: "send", to, subject, body, messageId? } : ouvre la
  *      réponse sur le fil choisi (messageId), injecte le corps du
- *      template au-dessus du texte cité, force le premier plan.
- *      Sans messageId : nouveau fil. Fire-and-forget dans les deux cas.
+ *      template au-dessus du texte cité. Sans messageId : nouveau fil.
+ *
+ * Le premier plan est géré côté plugin : le clic « Envoyer » part
+ * d'Obsidian (processus au premier plan), qui lance un script héritant
+ * du droit de donner le premier plan à la nouvelle fenêtre de
+ * composition. L'extension ne fait qu'un best-effort (focus direct si
+ * possible, drawAttention en secours).
  *
  * Robustesse : l'envoi et la recherche sont détachés du cycle de sondage
  * (un appel compose qui reste pendu ne doit jamais arrêter le cycle) et
@@ -161,7 +166,6 @@ async function handleSend(item) {
       const tab = await messenger.compose.beginReply(item.messageId);
       await injectBody(tab, item.body);
       await focusCompose(tab);
-      await closeDecoyCompose(item.decoySubject);
       console.log('Obsidian CRM Bridge: reponse ouverte (fil choisi) pour ' + item.to);
       return;
     } catch (e) {
@@ -182,7 +186,6 @@ async function handleSend(item) {
       const tab = await messenger.compose.beginReply(last.id);
       await injectBody(tab, item.body);
       await focusCompose(tab);
-      await closeDecoyCompose(item.decoySubject);
       console.log('Obsidian CRM Bridge: reponse ouverte pour ' + item.to);
       return;
     } catch (e) {
@@ -196,58 +199,7 @@ async function handleSend(item) {
     body: textToHtml(item.body || '')
   });
   await focusCompose(tab);
-  await closeDecoyCompose(item.decoySubject);
   console.log('Obsidian CRM Bridge: nouveau message ouvert pour ' + item.to);
-}
-
-/**
- * Ferme la composition decoy ouverte par le mailto du plugin : ce mailto
- * transmet a Thunderbird le droit de premier plan (Windows n'accorde le
- * premier plan qu'a une application lancee par le processus au premier
- * plan) et place la fenetre sur le bureau ACTIF — la vraie reponse est
- * ensuite ouverte par-dessus par beginReply. Le decoy (objet = marqueur)
- * est vidé puis fermé pour éviter l'invite "enregistrer le brouillon ?".
- * La fenêtre peut apparaître après ce traitement : on réessaie ~10 s.
- */
-async function closeDecoyCompose(marker, attempt) {
-  if (!marker) { return; }
-  attempt = attempt || 0;
-  try {
-    const wins = await messenger.windows.getAll({ windowTypes: ['messageCompose'] });
-    for (const win of wins || []) {
-      try {
-        const details = await messenger.compose.getComposeDetails(win.id);
-        if (attempt === 0) {
-          console.log('Obsidian CRM Bridge: composition ouverte sujet="' + details.subject + '"');
-        }
-        if (String(details.subject || '').startsWith(marker)) {
-          // Vider avant de fermer : contenu vide => pas d'invite
-          // "enregistrer le brouillon ?". NB: body et plainTextBody ne
-          // peuvent PAS être passés ensemble (setComposeDetails refuse).
-          const clearFields = { to: '', subject: '' };
-          if (details.isPlainText) {
-            clearFields.plainTextBody = '';
-          } else {
-            clearFields.body = '';
-          }
-          await messenger.compose.setComposeDetails(win.id, clearFields);
-          await messenger.windows.remove(win.id);
-          console.log('Obsidian CRM Bridge: decoy ferme');
-          return;
-        }
-      } catch (e) {
-        // fenêtre non prête : on réessaie
-        console.error('Obsidian CRM Bridge: decoy pas encore accessible', e);
-      }
-    }
-  } catch (e) {
-    console.error('Obsidian CRM Bridge: recherche du decoy a echoue', e);
-  }
-  if (attempt < 20) {
-    setTimeout(() => closeDecoyCompose(marker, attempt + 1), 500);
-  } else {
-    console.error('Obsidian CRM Bridge: decoy introuvable apres 10 s, il reste ouvert');
-  }
 }
 
 /** Le message le plus recent echange avec cette adresse (recu ou envoye). */
@@ -276,35 +228,22 @@ async function injectBody(tab, body) {
 }
 
 /**
- * Amene la fenetre de composition au premier plan. beginReply ne renvoie
- * pas toujours un tab complet selon les versions de Thunderbird : le
- * repli passe par windows.getAll({windowTypes: ["messageCompose"]}) et
- * remonte la plus recente. drawAttention la fait clignoter dans la
- * barre des taches si Windows bloque le vol de focus.
+ * Best-effort : le premier plan reel est donne par le script lance par
+ * Obsidian (processus au premier plan au moment du clic). Ici on
+ * tente le focus direct et drawAttention (clignotement barre des
+ * taches) en secours.
  */
 async function focusCompose(tab) {
-  let focused = false;
   try {
     if (tab && tab.windowId != null) {
       await messenger.windows.update(tab.windowId, {
         focused: true,
         drawAttention: true
       });
-      focused = true;
+      return;
     }
   } catch (e) {
-    console.error('Obsidian CRM Bridge: focus via tab a echoue', e);
-  }
-  if (!focused) {
-    try {
-      const wins = await messenger.windows.getAll({ windowTypes: ['messageCompose'] });
-      if (wins && wins.length) {
-        const target = wins[wins.length - 1];
-        await messenger.windows.update(target.id, { focused: true, drawAttention: true });
-      }
-    } catch (e) {
-      console.error('Obsidian CRM Bridge: focus via windows.getAll a echoue', e);
-    }
+    console.error('Obsidian CRM Bridge: focus direct a echoue', e);
   }
   try {
     if (tab && tab.id != null) {
