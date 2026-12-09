@@ -3,11 +3,26 @@ import { French } from "flatpickr/dist/l10n/fr";
 import { Property } from "./Property";
 import { Vault } from "../vault/Vault";
 
-const iconMap : {[key: string] : string}= { 
+const iconMap : {[key: string] : string}= {
     "yesterday" : "calendar-arrow-down",
     "today" : "calendar-check",
     "tomorrow" : "calendar-arrow-up",
-    "next-week" : "calendar-clock"
+    "next-week" : "calendar-clock",
+    "2-week" : "calendar-clock",
+    "1-month" : "calendar-days",
+    "6-month" : "calendar-range",
+    "delete" : "trash-2"
+}
+
+const labelMap : {[key: string] : string}= {
+    "yesterday" : "Hier",
+    "today" : "Aujourd'hui",
+    "tomorrow" : "Demain",
+    "next-week" : "Semaine suivante",
+    "2-week" : "2 semaines",
+    "1-month" : "1 mois",
+    "6-month" : "6 mois",
+    "delete" : "Supprimer"
 }
 
 export class DateProperty extends Property {
@@ -151,23 +166,39 @@ export class DateProperty extends Property {
         return `${year}-${month}-${day}`;
     }
     
-    // Ajoute les options "Aujourd'hui", "Demain", "Semaine prochaine"
+    // Ajoute les options "Aujourd'hui", "Demain", "Semaine prochaine"...
     createQuickSelect(value: string, update: (value: string) => Promise<void>, link: HTMLElement, input: HTMLInputElement) {
         const quickSelectContainer = document.createElement("div");
         quickSelectContainer.classList.add("quick-select-container");
 
         this.quickSelectIcons.forEach(option => {
             const button = document.createElement("button");
-            this.vault.app.setIcon(button, iconMap[option]);
-            
+            if (iconMap[option]) {
+                this.vault.app.setIcon(button, iconMap[option]);
+            }
+            const label = labelMap[option] ?? option;
+            button.title = label;
+            // setIcon remplace le contenu du bouton : le libellé est
+            // ajouté APRÈS l'icône
+            button.appendChild(document.createTextNode(label));
+
             button.addEventListener("click", async () => {
+                // Supprimer : vide la date et montre le champ de saisie
+                if (option === "delete") {
+                    input.value = "";
+                    await update("");
+                    link.textContent = "Aucune date sélectionnée";
+                    link.style.display = "none";
+                    input.style.display = "block";
+                    return;
+                }
                 const date = this.getDateForOption(option);  // Obtenir la date pour l'option choisie
                 await update(this.formatDateForStorage(date));
                 link.textContent = this.formatDateForDisplay(this.formatDateForStorage(date));
                 link.style.display = "";
                 input.style.display = "none";
-            }); 
-    
+            });
+
             quickSelectContainer.appendChild(button);
         });
 
@@ -208,8 +239,22 @@ export class DateProperty extends Property {
                 twoWeeks.setDate(today.getDate() + 14);
                 return twoWeeks;
             }
+            case "1-month": return this.addMonths(today, 1);
+            case "6-month": return this.addMonths(today, 6);
             default: return new Date(today);
         }
+    }
+
+    // Ajoute des mois en bornant le jour au dernier jour du mois cible
+    // (31 janvier + 1 mois = 28/29 février, pas 3 mars)
+    private addMonths(date: Date, months: number): Date {
+        const result = new Date(date);
+        const day = result.getDate();
+        result.setDate(1);
+        result.setMonth(result.getMonth() + months);
+        const daysInMonth = new Date(result.getFullYear(), result.getMonth() + 1, 0).getDate();
+        result.setDate(Math.min(day, daysInMonth));
+        return result;
     }
 
     // Crée un conteneur pour afficher la date et la sélection rapide

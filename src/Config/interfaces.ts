@@ -9,7 +9,7 @@ export interface PropertyConfig {
     properties?: { [key: string]: PropertyConfig } | PropertyTableRow[];
     hint?: string;
     defaultValue?: any;
-    quickSelect?: string[] | string; // Pour DateProperty - boutons de sélection rapide (yesterday, today, tomorrow, next-week), indépendant de defaultValue
+    quickSelect?: string[] | string; // Pour DateProperty - boutons de sélection rapide (yesterday, today, tomorrow, next-week, 2-week, 1-month, 6-month, delete=vide la date), indépendant de defaultValue
     formula?: string; // Pour FormulaProperty
     children?: boolean; // Pour FormulaProperty - injecte `enfants` (valeurs des propriétés de chaque fiche enfant) dans la formule
     display?: 'object' | 'table' | 'tabs'; // Pour ObjectProperty - mode d'affichage simple
