@@ -391,6 +391,65 @@ export class ConditionManager {
             .toLowerCase();
     }
 
+    /**
+     * Variantes de comparaison d'une valeur pouvant être un lien
+     * "[[chemin/complet/Fiche.md|Alias]]" : valeur brute, chemin, alias,
+     * basename avec et sans extension — normalisées (minuscules, sans
+     * diacritiques). Permet au "contains" de matcher un lien court
+     * "[[Lycée de Vizille]]" contre un lien chemin complet (ou
+     * l'inverse), quel que soit le format stocké dans le frontmatter.
+     */
+    private linkVariants(value: any): string[] {
+        const raw = String(value ?? '').trim();
+        const variants = new Set<string>();
+        const normalized = this.normalizeForContains(raw);
+        if (normalized) { variants.add(normalized); }
+        const linkMatch = raw.match(/^\[\[([^|\]]+)(?:\|([^\]]*))?\]\]$/);
+        if (linkMatch) {
+            const path = linkMatch[1].trim();
+            const alias = linkMatch[2]?.trim();
+            for (const candidate of [path, alias]) {
+                if (!candidate) { continue; }
+                const base = candidate.split('/').pop() ?? candidate;
+                for (const variant of [candidate, base, base.replace(/\.md$/, '')]) {
+                    const normalizedVariant = this.normalizeForContains(variant);
+                    if (normalizedVariant) { variants.add(normalizedVariant); }
+                }
+            }
+        }
+        return [...variants];
+    }
+
+    /**
+     * Comparaison contains entre une valeur de propriété (string ou
+     * tableau de strings) et une valeur de condition : comportement
+     * historique (inclusion brute normalisée) puis, si échec, variantes
+     * de liens (chemin complet ~ lien court ~ alias).
+     */
+    private containsMatches(propertyValue: string | string[], resolvedValue: any): boolean {
+        const conditionVariants = this.linkVariants(resolvedValue);
+        // Inclusion brute (comportement historique) : String(null) = "null"
+        // ne matche pas ; une valeur vide "" matche tout, comme avant.
+        const haystack = Array.isArray(propertyValue)
+            ? JSON.stringify(propertyValue)
+            : propertyValue;
+        const needle = this.normalizeForContains(String(resolvedValue));
+        if (this.normalizeForContains(haystack).includes(needle)) {
+            return true;
+        }
+        // Variantes de liens : chaque élément est comparé au basename /
+        // alias du lien de la condition (et réciproquement)
+        const elements = Array.isArray(propertyValue) ? propertyValue : [propertyValue];
+        return elements.some(element =>
+            typeof element === 'string' &&
+            this.linkVariants(element).some(elementVariant =>
+                conditionVariants.some(conditionVariant =>
+                    elementVariant === conditionVariant || elementVariant.includes(conditionVariant)
+                )
+            )
+        );
+    }
+
     private handleContainsLogic(propertyValue: any, conditionValue: any, currentDocument?: Classe, negate: boolean = false, entryContext?: any): boolean {
         const resolveValue = this.createResolveFunction(currentDocument, entryContext);
         const resolvedValue = resolveValue(conditionValue);
@@ -400,7 +459,7 @@ export class ConditionManager {
                 const result = this.handleCurrentComparison(propertyValue, currentDocument);
                 return negate ? !result : result;
             }
-            const result = this.normalizeForContains(propertyValue).includes(this.normalizeForContains(String(resolvedValue)));
+            const result = this.containsMatches(propertyValue, resolvedValue);
             return negate ? !result : result;
         }
 
@@ -417,8 +476,7 @@ export class ConditionManager {
                     return negate ? !result : result;
                 }
             }
-            const jsonStr = this.normalizeForContains(JSON.stringify(propertyValue));
-            const result = jsonStr.includes(this.normalizeForContains(String(resolvedValue)));
+            const result = this.containsMatches(propertyValue as string[], resolvedValue);
             return negate ? !result : result;
         }
 
