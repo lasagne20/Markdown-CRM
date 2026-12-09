@@ -161,6 +161,7 @@ async function handleSend(item) {
       const tab = await messenger.compose.beginReply(item.messageId);
       await injectBody(tab, item.body);
       await focusCompose(tab);
+      await closeDecoyCompose(item.decoySubject);
       console.log('Obsidian CRM Bridge: reponse ouverte (fil choisi) pour ' + item.to);
       return;
     } catch (e) {
@@ -181,6 +182,7 @@ async function handleSend(item) {
       const tab = await messenger.compose.beginReply(last.id);
       await injectBody(tab, item.body);
       await focusCompose(tab);
+      await closeDecoyCompose(item.decoySubject);
       console.log('Obsidian CRM Bridge: reponse ouverte pour ' + item.to);
       return;
     } catch (e) {
@@ -194,7 +196,47 @@ async function handleSend(item) {
     body: textToHtml(item.body || '')
   });
   await focusCompose(tab);
+  await closeDecoyCompose(item.decoySubject);
   console.log('Obsidian CRM Bridge: nouveau message ouvert pour ' + item.to);
+}
+
+/**
+ * Ferme la composition decoy ouverte par le mailto du plugin : ce mailto
+ * transmet a Thunderbird le droit de premier plan (Windows n'accorde le
+ * premier plan qu'a une application lancee par le processus au premier
+ * plan) et place la fenetre sur le bureau ACTIF — la vraie reponse est
+ * ensuite ouverte par-dessus par beginReply. Le decoy (objet = marqueur)
+ * est vidé puis fermé pour éviter l'invite "enregistrer le brouillon ?".
+ * La fenêtre peut apparaître après ce traitement : on réessaie ~10 s.
+ */
+async function closeDecoyCompose(marker, attempt) {
+  if (!marker) { return; }
+  attempt = attempt || 0;
+  try {
+    const wins = await messenger.windows.getAll({ windowTypes: ['messageCompose'] });
+    for (const win of wins || []) {
+      try {
+        const details = await messenger.compose.getComposeDetails(win.id);
+        if (String(details.subject || '').startsWith(marker)) {
+          // Vider avant de fermer : contenu vide => pas d'invite brouillon
+          await messenger.compose.setComposeDetails(win.id, {
+            to: '',
+            subject: '',
+            body: '',
+            plainTextBody: ''
+          });
+          await messenger.windows.remove(win.id);
+          console.log('Obsidian CRM Bridge: decoy ferme');
+          return;
+        }
+      } catch (e) { /* fenêtre non prête : on réessaie */ }
+    }
+  } catch (e) {
+    console.error('Obsidian CRM Bridge: recherche du decoy a echoue', e);
+  }
+  if (attempt < 20) {
+    setTimeout(() => closeDecoyCompose(marker, attempt + 1), 500);
+  }
 }
 
 /** Le message le plus recent echange avec cette adresse (recu ou envoye). */
