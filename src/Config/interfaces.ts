@@ -51,6 +51,7 @@ export interface TableColumnConfig {
     propertyName?: string;
     sort?: 'asc' | 'desc'; // Direction du tri par défaut (le tri est toujours activé)
     width?: string; // Largeur de la colonne (ex: '30%', '120px') — les colonnes sans width se partagent l'espace restant
+    stripDatePrefix?: boolean; // _fileName : retire un préfixe de date ("2027-05-31 - ") du libellé affiché et du filtre (le tooltip garde le nom complet)
 }
 
 export interface TableSourceConfig {

@@ -611,11 +611,15 @@ export class DynamicTable {
                                     }
                                     // Remove .md extension if still present
                                     value = value.replace(/\.md$/i, '');
+                                    // Même libellé que la cellule : sans préfixe de date
+                                    if (col.stripDatePrefix) {
+                                        value = this.stripDatePrefix(value);
+                                    }
                                 } else {
                                     // Use getNestedPropertyValue for actual properties (supports dot notation)
                                     value = await this.getNestedPropertyValue(file, propName) || '';
                                 }
-                                
+
                                 if (value) uniqueValues.add(String(value));
                             }
                             
@@ -713,11 +717,17 @@ export class DynamicTable {
                         
                         // Remove .md extension if present
                         fileName = fileName.replace(/\.md$/i, '');
-                        
+
+                        // Libellé : sans préfixe de date si demandé (le
+                        // tooltip garde le nom complet)
+                        const label = col.stripDatePrefix
+                            ? this.stripDatePrefix(fileName)
+                            : fileName;
+
                         // Create a clickable link to the file
                         const link = document.createElement('a');
-                        link.textContent = fileName;
-                        // Nom complet au survol : la cellule tronque le nom avec "…"
+                        link.textContent = label;
+                        // Nom complet au survol : la cellule peut tronquer le nom
                         link.title = fileName;
                         link.href = '#';
                         link.className = 'file-link';
@@ -1692,6 +1702,10 @@ export class DynamicTable {
                     }
                     // Remove .md extension if still present
                     cellValue = cellValue.replace(/\.md$/i, '');
+                    // Même libellé que la cellule : sans préfixe de date
+                    if (col.stripDatePrefix) {
+                        cellValue = this.stripDatePrefix(cellValue);
+                    }
                 } else {
                     // Use getNestedPropertyValue for actual properties (supports dot notation)
                     const value = await this.getNestedPropertyValue(file, propName);
@@ -1714,6 +1728,16 @@ export class DynamicTable {
         return filteredFiles;
     }
     
+    /**
+     * Retire un préfixe de date ("2027-05-31 - ") d'un nom de fichier.
+     * Sans séparateur après la date, le nom est inchangé ; nom devenu
+     * vide (fichier nommé comme une date) : nom complet conservé.
+     */
+    private stripDatePrefix(name: string): string {
+        const stripped = name.replace(/^\d{4}-\d{2}-\d{2}\s*[-–—:]\s*/, '');
+        return stripped || name;
+    }
+
     /**
      * Sort table by column index
      */
