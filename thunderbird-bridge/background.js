@@ -2,7 +2,7 @@
  * Obsidian CRM Bridge - background Thunderbird
  *
  * Le plugin Obsidian CRM fait tourner un petit serveur HTTP local
- * (127.0.0.1:4590). Ce script le sonde toutes les 1,5 s :
+ * (127.0.0.1:4590). Ce script le sonde toutes les 500 ms :
  *
  *  - commande { to, subject, body } recue :
  *    - un mail existe deja avec ce contact (recu OU envoye, le plus
@@ -19,7 +19,7 @@
  */
 
 const POLL_URL = 'http://127.0.0.1:4590/poll';
-const POLL_INTERVAL_MS = 1500;
+const POLL_INTERVAL_MS = 500;
 const FETCH_TIMEOUT_MS = 4000;
 
 let polling = false;
@@ -83,6 +83,7 @@ async function handleSend(cmd) {
     try {
       const tab = await messenger.compose.beginReply(last.id);
       await injectBody(tab, cmd.body);
+      await focusCompose(tab);
       console.log('Obsidian CRM Bridge: reponse ouverte pour ' + cmd.to);
       return;
     } catch (e) {
@@ -92,12 +93,37 @@ async function handleSend(cmd) {
     }
   }
 
-  await messenger.compose.beginNew({
+  const tab = await messenger.compose.beginNew({
     to: cmd.to,
     subject: cmd.subject || '',
     body: textToHtml(cmd.body || '')
   });
+  await focusCompose(tab);
   console.log('Obsidian CRM Bridge: nouveau message ouvert pour ' + cmd.to);
+}
+
+/**
+ * Amene la fenetre de composition au premier plan : sans cela Thunderbird
+ * l'ouvre en arriere-plan (derriere Obsidian) et elle reste invisible
+ * jusqu'a ce qu'on la cherche. drawAttention la fait clignoter dans la
+ * barre des taches si Windows bloque le vol de focus.
+ */
+async function focusCompose(tab) {
+  try {
+    if (tab && tab.windowId != null) {
+      await messenger.windows.update(tab.windowId, {
+        focused: true,
+        drawAttention: true
+      });
+    }
+    if (tab && tab.id != null) {
+      try {
+        await messenger.tabs.update(tab.id, { active: true });
+      } catch (e) { /* compose dans une fenetre dediee : rien a activer */ }
+    }
+  } catch (e) {
+    console.error('Obsidian CRM Bridge: impossible de mettre la fenetre au premier plan', e);
+  }
 }
 
 /** Injecte le corps du template au-dessus du texte cite de la reponse. */
