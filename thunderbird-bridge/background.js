@@ -52,22 +52,30 @@ async function poll() {
 /** Le message le plus recent echange avec cette adresse (recu ou envoye). */
 async function findLatestMessage(address) {
   const candidates = [];
-  for (const queryInfo of [{ to: address }, { from: address }]) {
+  // Recus de ce contact : "author" (cle documentee de toutes les
+  // versions). Envoyes a ce contact : "to" (support recent ; si la
+  // version de Thunderbird ne le connait pas, l'erreur est isolee et
+  // on garde les recus).
+  for (const queryInfo of [{ to: address }, { author: address }]) {
     try {
       const page = await messenger.messages.query(queryInfo);
       if (page && page.messages) {
         candidates.push(...page.messages);
       }
     } catch (e) {
-      console.error('Obsidian CRM Bridge: messages.query a echoue', e);
+      console.error('Obsidian CRM Bridge: messages.query a echoue pour', queryInfo, e);
     }
   }
-  if (!candidates.length) { return null; }
+  if (!candidates.length) {
+    console.log('Obsidian CRM Bridge: aucun mail precedent avec ' + address + ', nouveau fil');
+    return null;
+  }
   candidates.sort((a, b) => {
     const da = a.date && a.date.getTime ? a.date.getTime() : 0;
     const db = b.date && b.date.getTime ? b.date.getTime() : 0;
     return db - da;
   });
+  console.log('Obsidian CRM Bridge: ' + candidates.length + ' mails trouves avec ' + address);
   return candidates[0];
 }
 
