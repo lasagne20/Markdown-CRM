@@ -176,13 +176,17 @@ async function handleSend(item) {
   }
 
   // Envoi groupe (plusieurs destinataires) : nouveau message direct,
-  // jamais de repli sur un fil (on ne peut repondre qu'a un seul fil)
+  // jamais de repli sur un fil (on ne peut repondre qu'a un seul fil).
+  // beginNew SANS body : en fournissant le corps directement,
+  // Thunderbird n'applique pas la signature de l'identite ; on ouvre
+  // la composition vide (signature inseree), puis on injecte le
+  // template au-dessus, comme pour les reponses.
   if (isGroup) {
     const tab = await messenger.compose.beginNew({
       to: item.to,
-      subject: item.subject || '',
-      body: textToHtml(item.body || '')
+      subject: item.subject || ''
     });
+    await injectBody(tab, item.body);
     await focusCompose(tab);
     console.log('Obsidian CRM Bridge: nouveau message groupe ouvert (' + item.to.length + ' destinataires)');
     return;
@@ -208,11 +212,13 @@ async function handleSend(item) {
     }
   }
 
+  // Nouveau fil solo : meme raison que l'envoi groupe — beginNew sans
+  // body (la signature est inseree par Thunderbird), puis injection
   const tab = await messenger.compose.beginNew({
     to: item.to,
-    subject: item.subject || '',
-    body: textToHtml(item.body || '')
+    subject: item.subject || ''
   });
+  await injectBody(tab, item.body);
   await focusCompose(tab);
   console.log('Obsidian CRM Bridge: nouveau message ouvert pour ' + item.to);
 }
