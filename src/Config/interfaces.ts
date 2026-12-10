@@ -51,6 +51,7 @@ export interface TableColumnConfig {
     propertyName?: string;
     sort?: 'asc' | 'desc'; // Direction du tri par défaut (le tri est toujours activé)
     width?: string; // Largeur de la colonne (ex: '30%', '120px') — les colonnes sans width se partagent l'espace restant
+    openFileOnClick?: boolean; // la cellule ouvre la fiche au clic (Ctrl+clic ou clic molette = nouvel onglet) — pour les colonnes non-_fileName (ex: nom calculé)
 }
 
 export interface TableSourceConfig {
@@ -128,6 +129,7 @@ export interface TableDisplayItem extends BaseDisplayItem {
     source: TableSourceConfig;
     columns?: TableColumnConfig[];
     totals?: TableTotalConfig[];
+    hideFileName?: boolean; // ne pas ajouter automatiquement la colonne "Fichier" (_fileName) quand aucune colonne ne la déclare
 }
 
 // Number display item (circular progress with number)

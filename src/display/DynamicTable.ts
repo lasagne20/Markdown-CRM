@@ -12,6 +12,9 @@ export interface TableConfig {
     totals?: TableTotalConfig[];
     /** Titre du tableau (item display) : sert de base au nom du fichier exporté */
     title?: string;
+    /** Ne pas ajouter automatiquement la colonne "Fichier" (_fileName)
+     *  quand aucune colonne ne la déclare */
+    hideFileName?: boolean;
 }
 
 /**
@@ -39,11 +42,13 @@ export class DynamicTable {
         this.vault = vault;
         this.currentFile = currentFile;
         
-        // Ensure _fileName column exists as first column
+        // Ensure _fileName column exists as first column — sauf si la
+        // table le refuse explicitement (hideFileName : une autre
+        // colonne représente déjà la fiche, ex: nom calculé)
         const columns = config.columns || [];
         const hasFileNameColumn = columns.some(col => col.propertyName === '_fileName');
-        
-        if (!hasFileNameColumn && columns.length > 0) {
+
+        if (!hasFileNameColumn && columns.length > 0 && !config.hideFileName) {
             // Add _fileName as first column
             columns.unshift({
                 name: 'Fichier',
@@ -811,6 +816,35 @@ export class DynamicTable {
                                 td.textContent = value || '-';
                             }
                         }
+                    }
+
+                    // Colonne openFileOnClick : la cellule entière ouvre la
+                    // fiche (même navigation que les liens _fileName :
+                    // Ctrl+clic ou clic molette = nouvel onglet). Les liens
+                    // du display deviennent des spans : certains (colonnes
+                    // calculées) portent un href brut inopérant qui
+                    // capterait le clic sans rien ouvrir.
+                    if (col.openFileOnClick && file.getPath) {
+                        const path = file.getPath();
+                        td.style.cursor = 'pointer';
+                        td.querySelectorAll('a').forEach((anchor) => {
+                            const span = document.createElement('span');
+                            span.className = anchor.className;
+                            span.textContent = anchor.textContent;
+                            anchor.replaceWith(span);
+                        });
+                        const openFile = async (e: Event) => {
+                            const mouse = e as MouseEvent;
+                            if ((mouse.target as HTMLElement).closest('button, input, select, textarea')) { return; }
+                            const newTab = mouse.button === 1 || mouse.ctrlKey || mouse.metaKey;
+                            if (path && this.vault?.app?.open) {
+                                await this.vault.app.open(path, newTab);
+                            }
+                        };
+                        td.addEventListener('click', openFile);
+                        td.addEventListener('auxclick', (e) => {
+                            if ((e as MouseEvent).button === 1) { openFile(e); }
+                        });
                     }
 
                     // Cellule de table : l'en-tête de colonne nomme déjà la
