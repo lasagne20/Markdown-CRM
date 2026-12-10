@@ -818,7 +818,12 @@ export class DynamicTable {
                     // au-dessus du widget) est retiré — sinon les cellules à
                     // titre empilent étiquette + widget et désalignent
                     // verticalement la ligne (lignes de hauteur inégale).
+                    // Les boutons de sélection rapide des DateProperty
+                    // (quickSelect : semaine suivante, 1 mois...) sont aussi
+                    // retirés : ils n'ont de sens que sur la fiche, en table
+                    // ils encombrent la cellule.
                     td.querySelectorAll('.metadata-title').forEach(el => el.remove());
+                    td.querySelectorAll('.quick-select-container').forEach(el => el.remove());
 
                     row.appendChild(td);
                 }
