@@ -1,0 +1,37 @@
+className: "Lieu"
+classIcon: "map-pin"
+
+parent:
+  property: "parent"
+
+properties:
+  type:
+    type: "SelectProperty"
+    tooltip: "Type"
+    options:
+      - name: "Commune"
+        color: "blue"
+    aliases: ["Type"]
+    static: true
+
+  parent:
+    type: "FileProperty"
+    tooltip: "Parent"
+    classes: ["Lieu"]
+    aliases: ["Parent"]
+    icon: "map-pin"
+    static: true
+
+process:
+  - name: ClassChangeProcessCommune
+    description: Met à jour la classe en fonction de la propriété "type"
+    triggers:
+       - onCreate
+       - onPropertyChange
+    conditions:
+        - property: type
+          type: equals
+          value: Commune
+    actions:
+      - type: UpdateClassAction
+        newClass: Commune

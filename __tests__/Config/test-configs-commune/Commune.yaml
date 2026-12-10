@@ -1,0 +1,29 @@
+className: "Commune"
+classIcon: "building-2"
+extend: Lieu
+
+data:
+  - file: data/te38-mini.json
+    dynamic: false
+
+properties:
+  email:
+    type: "EmailProperty"
+    title: "Email"
+    tooltip: "Email"
+    aliases: ["Email"]
+    icon: "mail"
+
+  telephone:
+    type: "PhoneProperty"
+    title: "Téléphone"
+    tooltip: "Telephone"
+    aliases: ["Telephone", "Téléphone"]
+    icon: "phone"
+
+  adresse:
+    type: "AdressProperty"
+    title: "Adresse"
+    tooltip: "Adresse"
+    aliases: ["Adresse"]
+    icon: "map-pin"

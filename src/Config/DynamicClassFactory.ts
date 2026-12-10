@@ -291,10 +291,12 @@ export class DynamicClassFactory {
         // Check if file already exists
         let file = await vault.app.getFile(filePath);
         
+        let wasCreated = false;
         if (!file) {
             // Create minimal file WITHOUT frontmatter (
             const content = ``;
             file = await vault.app.createFile(filePath, content);
+            wasCreated = true;
             
             const fileInstance = new File(vault, file as IFile);
             
@@ -358,7 +360,36 @@ export class DynamicClassFactory {
         }
         
         const instance = new ClassConstructor(vault, new File(vault, file as IFile));
-        
+
+        // Un fichier créé depuis une donnée doit passer par les processes
+        // onCreate, comme le fait Vault.createFile : une commune geo.json
+        // née en classe Lieu (le suggesteur crée via la classe de la donnée)
+        // doit commuter vers Commune via UpdateClassAction et enchaîner la
+        // fusion des data de sa classe. Le fichier existait déjà (simple
+        // mise à jour des métadonnées) : rien à déclencher.
+        if (wasCreated) {
+            const runOnCreate = async (): Promise<void> => {
+                await instance.onCreate();
+                // onCreate peut déplacer/renommer le fichier
+                // (updateParentFolder, changement de classe) : garder la
+                // référence à jour, comme Vault.createFile.
+                const refreshed = instance.getFile();
+                if (refreshed) {
+                    file = refreshed;
+                }
+            };
+            const classePropertyName = vault.app.getSettings().classePropertyName || "Classe";
+            if (typeof (vault.app as any).waitForFileMetaDataUpdate === "function") {
+                // Obsidian : le metadataCache n'est indexé qu'après l'écriture ;
+                // attendre pour que les conditions des processes lisent les
+                // métadonnées fraîches (fallback 1 s côté app si l'événement
+                // ne vient pas).
+                await (vault.app as any).waitForFileMetaDataUpdate(filePath, classePropertyName, runOnCreate);
+            } else {
+                await runOnCreate();
+            }
+        }
+
         return instance;
     }
 
