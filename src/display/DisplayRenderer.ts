@@ -748,16 +748,42 @@ export class DisplayRenderer {
                         name: child.getName?.() ?? String(child),
                         file: child.getFile?.()
                     }));
+                    console.log('[Fusionner] ouverture du picker, cibles :', choices.map((c: any) => c.name));
                     const selected: any = await this.vault.app.selectFromList(choices, {
                         multiple: false,
                         title: `Fusionner « ${entryName} » dans quelle fiche ? (les champs vides seront remplis)`
                     });
-                    if (!selected?.file) {
-                        mergeButton.disabled = false; // annulé
+                    console.log('[Fusionner] sélection :', selected?.name ?? selected,
+                        '— fichier :', selected?.file?.getPath?.() ?? selected?.file?.path ?? 'aucun');
+                    // Annulé (picker fermé sans choix) : sortie discrète
+                    if (!selected || (!selected.name && typeof selected !== 'string')) {
+                        mergeButton.disabled = false;
                         return;
                     }
-                    const targetFile: any = selected.file;
-                    const currentFicheName = String(selected.name || '');
+                    const currentFicheName = String(selected.name ?? selected);
+                    // Fichier cible : celui renvoyé par le picker, sinon
+                    // résolu par nom (repli si la couche de sélection ne
+                    // renvoie que le libellé)
+                    let targetFile: any = selected.file;
+                    if (!targetFile && currentFicheName) {
+                        const resolved: any = await this.vault.getFromLink(`[[${currentFicheName}]]`);
+                        targetFile = resolved?.getFile?.() ?? resolved;
+                        if (targetFile) {
+                            console.warn(`[Fusionner] fiche cible « ${currentFicheName} » résolue par nom : le picker n'a pas renvoyé de fichier`);
+                        }
+                    }
+                    if (!targetFile) {
+                        this.vault.app.sendNotice?.(`Impossible de trouver le fichier de la fiche « ${currentFicheName} » : fusion annulée.`);
+                        mergeButton.disabled = false;
+                        return;
+                    }
+
+                    // Métadonnées lues AVANT le renommage : après un move,
+                    // le metadataCache d'Obsidian n'a pas encore indexé le
+                    // nouveau chemin — une lecture après renverrait {} et
+                    // laisserait les valeurs de la donnée écraser des
+                    // champs déjà saisis
+                    const metadata = await this.vault.app.getMetadata(targetFile) || {};
 
                     // Renommage proposé : prérempli avec le nom de la donnée.
                     // Annulé (null) ou texte vide → la fiche garde son nom.
@@ -768,6 +794,7 @@ export class DisplayRenderer {
                             title: `Renommer « ${currentFicheName} » en ? (vide = garder le nom actuel)`,
                             value: entryName
                         });
+                        console.log('[Fusionner] renommage proposé :', JSON.stringify(proposed));
                         if (proposed && proposed.trim() && proposed.trim() !== currentFicheName) {
                             const newName = proposed.trim();
                             const folderPath = typeof targetFile.getFolderPath === 'function'
@@ -783,7 +810,6 @@ export class DisplayRenderer {
 
                     // Fusion : les propriétés VIDES de la fiche sont remplies
                     // depuis la donnée (les valeurs déjà saisies priment)
-                    const metadata = await this.vault.app.getMetadata(targetFile) || {};
                     let merged: { [key: string]: any } = { ...metadata };
                     const populateManager = (this.vault as any).getPopulateManager?.();
                     if (populateManager?.mergeDataWithMetadata) {
@@ -804,6 +830,7 @@ export class DisplayRenderer {
                     if (!marker.includes(entryName)) {
                         merged['dataMerged'] = [...marker, entryName];
                     }
+                    console.log('[Fusionner] écriture des métadonnées sur', targetFile.path ?? targetFile.getPath?.());
                     await this.vault.app.updateMetadata(targetFile, merged);
 
                     // Feedback visible : combien de champs ont été remplis

@@ -285,6 +285,49 @@ describe('DisplayRenderer - dataTable (entrées de données)', () => {
         expect(mockApp.needDisplayRefresh).toHaveBeenCalled();
     });
 
+    it('repli : un picker qui ne renvoie pas de fichier est résolu par nom via le vault', async () => {
+        mockExistingFiche('Centre déjà créé');
+        const targetPath = 'Instits/Centre de loisirs valencin.md';
+        metadataStore.set(targetPath, {
+            classe: 'Institution',
+            nom: 'Centre de loisirs valencin'
+        });
+        const targetChild = {
+            getClassName: () => 'Institution',
+            getName: () => 'Centre de loisirs valencin',
+            getFile: () => ({ path: targetPath }),
+            getPropertyValue: async () => null
+        };
+        const el = await renderFor('38110 - Dolomieu', ITEM, (instance: any) => {
+            instance.findChildren = async () => [targetChild];
+        });
+        expect(el).not.toBeNull();
+
+        // Le picker ne renvoie que le nom, pas de fichier (cas dégradé)
+        (mockApp.selectFromList as jest.Mock).mockResolvedValue({
+            name: 'Centre de loisirs valencin'
+        });
+        // Le vault résout la fiche cible par son nom
+        jest.spyOn(vault, 'getFromLink').mockImplementation(async (link: string) => {
+            const nom = link.replace(/^\[\[|\]\]$/g, '');
+            if (nom === 'Centre déjà créé') { return ({ getFile: () => null } as any); }
+            if (nom === 'Centre de loisirs valencin') {
+                return ({ getFile: () => ({ path: targetPath }) } as any);
+            }
+            return null;
+        });
+
+        const mergeButton = el!.querySelector('.crm-data-merge-btn') as HTMLButtonElement;
+        mergeButton.click();
+        await new Promise((resolve) => setTimeout(resolve, 50));
+
+        // La fusion a bien eu lieu sur la fiche résolue par nom
+        const merged = metadataStore.get(targetPath);
+        expect(merged.dataMerged).toEqual(['Centre de loisirs Intercommunal de Dolomieu']);
+        expect(mockApp.sendNotice).toHaveBeenCalledWith(expect.stringContaining('Fusion OK'));
+        expect(mockApp.needDisplayRefresh).toHaveBeenCalled();
+    });
+
     it('une entrée marquée dataMerged sur une fiche enfant n\'est plus proposée', async () => {
         // La 2e entrée a déjà une fiche à son nom, la 1re est marquée
         // dataMerged sur une fiche enfant : aucune ligne à afficher
