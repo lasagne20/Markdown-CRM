@@ -757,11 +757,44 @@ export class DisplayRenderer {
                         return;
                     }
                     const targetFile: any = selected.file;
+                    const currentFicheName = String(selected.name || '');
+
+                    // Renommage proposé : prérempli avec le nom de la donnée.
+                    // Annulé (null) ou texte vide → la fiche garde son nom.
+                    // La fiche reste la même : seul son nom change.
+                    if (entryName && entryName !== currentFicheName
+                        && typeof this.vault.app.promptText === 'function') {
+                        const proposed = await this.vault.app.promptText({
+                            title: `Renommer « ${currentFicheName} » en ? (vide = garder le nom actuel)`,
+                            value: entryName
+                        });
+                        if (proposed && proposed.trim() && proposed.trim() !== currentFicheName) {
+                            const newName = proposed.trim();
+                            const folderPath = typeof targetFile.getFolderPath === 'function'
+                                ? targetFile.getFolderPath()
+                                : String(targetFile.path || '').substring(0, String(targetFile.path || '').lastIndexOf('/'));
+                            if (typeof targetFile.move === 'function') {
+                                await targetFile.move(folderPath, `${newName}.md`);
+                            } else {
+                                await this.vault.app.move(targetFile, folderPath ? `${folderPath}/${newName}.md` : `${newName}.md`);
+                            }
+                        }
+                    }
+
+                    // Fusion : les propriétés VIDES de la fiche sont remplies
+                    // depuis la donnée (les valeurs déjà saisies priment)
                     const metadata = await this.vault.app.getMetadata(targetFile) || {};
                     let merged: { [key: string]: any } = { ...metadata };
                     const populateManager = (this.vault as any).getPopulateManager?.();
                     if (populateManager?.mergeDataWithMetadata) {
                         merged = await populateManager.mergeDataWithMetadata(className, entry, metadata);
+                    }
+                    // type n'est pas rempli par mergeDataWithMetadata (réservé
+                    // aux process de changement de classe) : on le remplit
+                    // s'il est vide — un centre fusionné devient « Centre de
+                    // loisirs », une école « Ecole »
+                    if (!merged.type && entry.type) {
+                        merged.type = entry.type;
                     }
                     let marker = merged['dataMerged'];
                     if (typeof marker === 'string') {
@@ -772,9 +805,18 @@ export class DisplayRenderer {
                         merged['dataMerged'] = [...marker, entryName];
                     }
                     await this.vault.app.updateMetadata(targetFile, merged);
+
+                    // Feedback visible : combien de champs ont été remplis
+                    const filledCount = Object.keys(merged).filter((key) =>
+                        key !== 'dataMerged'
+                        && (metadata[key] === undefined || metadata[key] === null || metadata[key] === '')
+                        && merged[key] !== undefined && merged[key] !== null && merged[key] !== ''
+                    ).length;
+                    this.vault.app.sendNotice?.(`Fusion OK dans « ${currentFicheName} » : ${filledCount} champ(s) rempli(s).`);
                     this.vault.app.needDisplayRefresh();
                 } catch (error) {
                     console.error(`dataTable: échec de fusion de ${entry.nom || entry.name}`, error);
+                    this.vault.app.sendNotice?.(`Échec de la fusion : ${(error as Error).message}`);
                     mergeButton.disabled = false;
                 }
             };

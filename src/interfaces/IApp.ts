@@ -110,6 +110,7 @@ export interface IApp {
     ): Promise<any>;
     selectClasse(vault: any, classes: string[], options: any): Promise<any>;
     selectFromList<T>(items: T[], options: {multiple: boolean, title?: string}): Promise<T | T[] | null>;
+    promptText(options: { title?: string; value?: string }): Promise<string | null>;
 
     sendNotice(message: string, timeout?: number): void;
     needDisplayRefresh(): void;

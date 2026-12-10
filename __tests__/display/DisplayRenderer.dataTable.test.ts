@@ -67,6 +67,7 @@ describe('DisplayRenderer - dataTable (entrées de données)', () => {
             open: jest.fn(),
             selectFile: jest.fn(),
             selectFromList: jest.fn(),
+            promptText: jest.fn().mockResolvedValue(null),
             setIcon: jest.fn(),
             sendNotice: jest.fn(),
             getCurrentFile: jest.fn().mockReturnValue({ path: FILE_PATH }),
@@ -237,6 +238,50 @@ describe('DisplayRenderer - dataTable (entrées de données)', () => {
         expect(merged.telephone).toBe('04 72 00 00 00');
         // Marqueur : l'entrée est consommée par cette fiche
         expect(merged.dataMerged).toEqual(['Centre de loisirs Intercommunal de Dolomieu']);
+        // type vide -> rempli depuis la donnée
+        expect(merged.type).toBe('Centre de loisirs');
+        // Feedback visible
+        expect(mockApp.sendNotice).toHaveBeenCalledWith(expect.stringContaining('Fusion OK'));
+        expect(mockApp.needDisplayRefresh).toHaveBeenCalled();
+    });
+
+    it('le renommage est proposé (prérempli avec le nom de la donnée) et renomme la fiche', async () => {
+        mockExistingFiche('Centre déjà créé');
+        const targetPath = 'Instits/Centre de loisirs valencin.md';
+        metadataStore.set(targetPath, {
+            classe: 'Institution',
+            nom: 'Centre de loisirs valencin'
+        });
+        const targetChild = {
+            getClassName: () => 'Institution',
+            getName: () => 'Centre de loisirs valencin',
+            getFile: () => ({ path: targetPath }),
+            getPropertyValue: async () => null
+        };
+        const el = await renderFor('38110 - Dolomieu', ITEM, (instance: any) => {
+            instance.findChildren = async () => [targetChild];
+        });
+        expect(el).not.toBeNull();
+
+        // L'utilisateur valide le nom de la donnée proposé
+        (mockApp.promptText as jest.Mock).mockResolvedValue('Centre de loisirs Intercommunal de Dolomieu');
+        (mockApp.selectFromList as jest.Mock).mockResolvedValue({
+            name: 'Centre de loisirs valencin',
+            file: { path: targetPath }
+        });
+
+        const mergeButton = el!.querySelector('.crm-data-merge-btn') as HTMLButtonElement;
+        mergeButton.click();
+        await new Promise((resolve) => setTimeout(resolve, 50));
+
+        // Prompt prérempli avec le nom de la donnée
+        const promptArgs = (mockApp.promptText as jest.Mock).mock.calls[0][0];
+        expect(promptArgs.value).toBe('Centre de loisirs Intercommunal de Dolomieu');
+        // La fiche est renommée (même dossier, nouveau nom)
+        expect(mockApp.move).toHaveBeenCalledWith(
+            expect.objectContaining({ path: targetPath }),
+            'Instits/Centre de loisirs Intercommunal de Dolomieu.md'
+        );
         expect(mockApp.needDisplayRefresh).toHaveBeenCalled();
     });
 

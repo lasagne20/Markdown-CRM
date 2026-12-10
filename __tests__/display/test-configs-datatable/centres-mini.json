@@ -1,6 +1,7 @@
 [
     {
         "nom": "Centre de loisirs Intercommunal de Dolomieu",
+        "type": "Centre de loisirs",
         "parent": "38110 - Dolomieu",
         "adresse": "Rue du Stade, 38110 Dolomieu",
         "email": "loisirs.dolomieu@valsdudauphine.fr",
