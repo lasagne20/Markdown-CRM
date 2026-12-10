@@ -230,7 +230,7 @@ async function injectBody(tab, body) {
     const details = await messenger.compose.getComposeDetails(tab.id);
     if (details.isPlainText) {
       await messenger.compose.setComposeDetails(tab.id, {
-        plainTextBody: (body || '') + '\n\n' + (details.plainTextBody || '')
+        plainTextBody: stripMarkdown(body || '') + '\n\n' + (details.plainTextBody || '')
       });
     } else {
       await messenger.compose.setComposeDetails(tab.id, {
@@ -267,11 +267,29 @@ async function focusCompose(tab) {
   } catch (e) { /* compose dans une fenetre dediee : rien a activer */ }
 }
 
+/**
+ * Corps markdown du template -> HTML du mail :
+ * - lignes vides = separation de paragraphes (comme le rendu Obsidian)
+ * - retours a la ligne simples = <br> (pas un <p> par ligne, qui
+ *   doublait l'interligne de chaque phrase du template)
+ * - **gras** -> <strong>, *italique* -> <em>
+ */
 function textToHtml(text) {
-  return String(text)
-    .split(/\r?\n/)
-    .map((line) => (line ? '<p>' + escapeHtml(line) + '</p>' : '<p><br></p>'))
-    .join('');
+  const source = String(text || '');
+  if (!source.trim()) { return '<p><br></p>'; }
+  return source.split(/\r?\n\s*\r?\n/).map((paragraph) => {
+    let html = escapeHtml(paragraph.trim()).replace(/\r?\n/g, '<br>');
+    html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    html = html.replace(/\*([^*]+)\*/g, '<em>$1</em>');
+    return '<p>' + html + '</p>';
+  }).join('');
+}
+
+/** Mode texte brut : pas de formatage possible, on retire les marqueurs. */
+function stripMarkdown(text) {
+  return String(text || '')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/\*([^*]+)\*/g, '$1');
 }
 
 function escapeHtml(s) {
