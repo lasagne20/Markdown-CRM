@@ -1,0 +1,31 @@
+className: "CentreDeLoisirs"
+classIcon: "castle"
+
+parent:
+  property: "parent"
+
+data:
+  - file: data/centres-mini.json
+    dynamic: false
+
+properties:
+  nom:
+    type: "NameProperty"
+    title: "Nom"
+
+  parent:
+    type: "FileProperty"
+    title: "Commune"
+    classes: ["Commune"]
+
+  adresse:
+    type: "AdressProperty"
+    title: "Adresse"
+
+  email:
+    type: "EmailProperty"
+    title: "Email"
+
+  telephone:
+    type: "PhoneProperty"
+    title: "Téléphone"

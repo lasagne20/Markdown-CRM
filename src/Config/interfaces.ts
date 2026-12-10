@@ -68,7 +68,7 @@ export interface TableTotalConfig {
 
 // Base interface for all display items
 interface BaseDisplayItem {
-    type: 'property' | 'button' | 'line' | 'column' | 'tabs' | 'fold' | 'table' | 'number' | 'map' | 'timeline' | 'circle';
+    type: 'property' | 'button' | 'line' | 'column' | 'tabs' | 'fold' | 'table' | 'number' | 'map' | 'timeline' | 'circle' | 'dataTable';
     conditions?: Condition[]; // Conditions that must all be true for this item to be displayed
 }
 
@@ -286,17 +286,33 @@ export interface CircleDisplayItem extends BaseDisplayItem {
 }
 
 // Union type for all display items
-export type DisplayItem = 
-    | PropertyDisplayItem 
-    | ButtonDisplayItem 
-    | ContainerDisplayItem 
-    | TabsDisplayItem 
-    | FoldDisplayItem 
+export type DisplayItem =
+    | PropertyDisplayItem
+    | ButtonDisplayItem
+    | ContainerDisplayItem
+    | TabsDisplayItem
+    | FoldDisplayItem
     | TableDisplayItem
     | NumberDisplayItem
     | MapDisplayItem
     | TimelineDisplayItem
-    | CircleDisplayItem;
+    | CircleDisplayItem
+    | DataTableDisplayItem;
+
+/**
+ * Table de DONNÉES (entrées JSON de la section data d'une classe) :
+ * entrées attachées à la fiche courante par leur champ "parent" —
+ * pas des fichiers md. Rendu distinct (badge « Données ») avec un
+ * bouton de création de fiche par ligne ; les entrées ayant déjà
+ * une fiche sont omises.
+ */
+export interface DataTableDisplayItem extends BaseDisplayItem {
+    type: 'dataTable';
+    title?: string;
+    className?: string;
+    source: { class: string };
+    columns: { name?: string; propertyName: string }[];
+}
 
 export interface DisplayConfig {
     items?: DisplayItem[]; // Legacy format

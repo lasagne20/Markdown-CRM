@@ -1,0 +1,7 @@
+className: "Commune"
+classIcon: "building-2"
+
+properties:
+  nom:
+    type: "NameProperty"
+    title: "Nom"

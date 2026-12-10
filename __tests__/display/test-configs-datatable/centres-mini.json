@@ -1,0 +1,21 @@
+[
+    {
+        "nom": "Centre de loisirs Intercommunal de Dolomieu",
+        "parent": "38110 - Dolomieu",
+        "adresse": "Rue du Stade, 38110 Dolomieu",
+        "email": "loisirs.dolomieu@valsdudauphine.fr",
+        "telephone": "04 74 97 05 79"
+    },
+    {
+        "nom": "Centre déjà créé",
+        "parent": "38110 - Dolomieu",
+        "adresse": "Place de la Mairie, 38110 Dolomieu",
+        "email": "existant@dolomieu.fr"
+    },
+    {
+        "nom": "Centre d'une autre commune",
+        "parent": "38000 - Grenoble",
+        "adresse": "Ailleurs",
+        "email": "ailleurs@grenoble.fr"
+    }
+]

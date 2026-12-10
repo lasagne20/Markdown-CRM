@@ -130,6 +130,9 @@ export class DisplayRenderer {
             case 'timeline':
                 return await this.renderTimeline(item as unknown as TimelineItem);
 
+            case 'dataTable':
+                return await this.renderDataTable(item);
+
             case 'circle':
                 return await this.renderCircle(item as any);
 
@@ -563,6 +566,118 @@ export class DisplayRenderer {
         const tableElement = await dynamicTable.getContainer(this.inline);
         container.appendChild(tableElement);
 
+        return container;
+    }
+
+    /**
+     * Table de DONNÉES : entrées JSON de la section data d'une classe, pas
+     * des fichiers md. Affiche, pour l'instance courante (ex. une Commune),
+     * les entrées dont "parent" est son nom (ex. les centres de loisirs de
+     * la commune). Rendu volontairement distinct des tables de fichiers :
+     * badge « Données », lignes atténuées, et un bouton « Créer la fiche »
+     * par ligne qui matérialise l'entrée en fichier md via
+     * createInstanceFromDataObject (onCreate s'exécute, la fusion des data
+     * de la classe suit). Les entrées ayant déjà une fiche sont omises :
+     * une fois créées, elles apparaissent dans les tables de fichiers.
+     */
+    private async renderDataTable(item: any): Promise<HTMLElement | null> {
+        const className = item.source?.class;
+        const context = this.context as any;
+        if (!className || !context || typeof context.getName !== 'function') {
+            console.warn('dataTable display item: missing source.class or context');
+            return null;
+        }
+
+        const factory = this.vault.getDynamicClassFactory();
+        if (!factory) { return null; }
+
+        let allData: any[] = [];
+        try {
+            allData = await factory.getConfigManager().loadClassData(className);
+        } catch (error) {
+            console.error(`dataTable: impossible de charger les données de ${className}`, error);
+            return null;
+        }
+
+        const currentName = context.getName();
+        // Entrées attachées à la fiche courante, sans fiche md déjà créée
+        const rows: any[] = [];
+        for (const entry of allData) {
+            if (!entry || typeof entry !== 'object') { continue; }
+            if (entry.parent !== currentName) { continue; }
+            try {
+                const existing = await this.vault.getFromLink(`[[${entry.nom || entry.name}]]`);
+                if (existing) { continue; }
+            } catch { /* pas de fiche : on garde la ligne */ }
+            rows.push(entry);
+        }
+        rows.sort((a, b) => String(a.nom || a.name || '').localeCompare(String(b.nom || b.name || ''), 'fr'));
+
+        if (rows.length === 0) { return null; }
+
+        const container = document.createElement("div");
+        container.classList.add("metadata-table-container", "crm-data-table-container");
+
+        if (item.title) {
+            const title = document.createElement("h3");
+            title.textContent = item.title;
+            title.classList.add("container-section-title");
+            const badge = document.createElement("span");
+            badge.textContent = "Données";
+            badge.classList.add("crm-data-badge");
+            title.appendChild(badge);
+            container.appendChild(title);
+        }
+
+        const table = document.createElement("table");
+        table.classList.add("crm-data-table");
+        const header = document.createElement("thead");
+        const headerRow = document.createElement("tr");
+        for (const column of item.columns || []) {
+            const th = document.createElement("th");
+            th.textContent = column.name || column.propertyName;
+            headerRow.appendChild(th);
+        }
+        headerRow.appendChild(document.createElement("th"));
+        header.appendChild(headerRow);
+        table.appendChild(header);
+
+        const body = document.createElement("tbody");
+        for (const entry of rows) {
+            const row = document.createElement("tr");
+            row.classList.add("crm-data-row");
+            for (const column of item.columns || []) {
+                const value = entry[column.propertyName];
+                const td = document.createElement("td");
+                td.textContent = value == null ? '' : String(value);
+                row.appendChild(td);
+            }
+            const actionCell = document.createElement("td");
+            actionCell.classList.add("crm-data-create-cell");
+            const button = document.createElement("button");
+            button.classList.add("crm-data-create-btn");
+            button.textContent = "Créer la fiche";
+            button.onclick = async (event: MouseEvent) => {
+                event.preventDefault();
+                event.stopPropagation();
+                button.disabled = true;
+                button.textContent = "...";
+                try {
+                    await factory.createInstanceFromDataObject(className, entry, this.vault);
+                    this.vault.app.needDisplayRefresh();
+                } catch (error) {
+                    console.error(`dataTable: échec de création de ${entry.nom || entry.name}`, error);
+                    button.disabled = false;
+                    button.textContent = "Créer la fiche";
+                }
+            };
+            actionCell.appendChild(button);
+            row.appendChild(actionCell);
+            body.appendChild(row);
+        }
+
+        table.appendChild(body);
+        container.appendChild(table);
         return container;
     }
 

@@ -1,0 +1,186 @@
+/**
+ * Tests du display item « dataTable » : table d'entrées JSON (section
+ * data d'une classe) attachées à la fiche courante par leur champ
+ * "parent" — pas des fichiers md.
+ *
+ * - filtre sur parent == nom de la fiche courante
+ * - les entrées ayant déjà une fiche (getFromLink trouve) sont omises
+ * - rendu distinct : badge « Données », lignes, bouton « Créer la fiche »
+ * - le bouton crée la fiche via createInstanceFromDataObject puis
+ *   demande un refresh display
+ * - aucune entrée correspondante → item non rendu (null)
+ */
+
+import { Vault } from '../../src/vault/Vault';
+import { File } from '../../src/vault/File';
+import { DisplayRenderer } from '../../src/display/DisplayRenderer';
+import { IApp, IFile } from '../../src/interfaces/IApp';
+import path from 'path';
+import fs from 'fs';
+
+describe('DisplayRenderer - dataTable (entrées de données)', () => {
+    let vault: Vault;
+    let mockApp: any;
+    let metadataStore: Map<string, any>;
+
+    const FILE_PATH = 'Communes/38110 - Dolomieu.md';
+
+    const ITEM = {
+        type: 'dataTable',
+        title: 'Centres de loisirs',
+        source: { class: 'CentreDeLoisirs' },
+        columns: [
+            { name: 'Nom', propertyName: 'nom' },
+            { name: 'Adresse', propertyName: 'adresse' },
+            { name: 'Email', propertyName: 'email' },
+            { name: 'Téléphone', propertyName: 'telephone' }
+        ]
+    };
+
+    beforeAll(async () => {
+        const testConfigPath = path.join(__dirname, 'test-configs-datatable');
+        metadataStore = new Map();
+
+        metadataStore.set(FILE_PATH, {
+            classe: 'Commune',
+            nom: '38110 - Dolomieu'
+        });
+
+        mockApp = {
+            getFile: jest.fn(),
+            readFile: jest.fn(),
+            vault: { getFiles: jest.fn(() => []) },
+            createFile: jest.fn().mockImplementation(async (filePath: string) => ({
+                path: filePath,
+                basename: path.basename(filePath, path.extname(filePath)),
+                extension: path.extname(filePath).substring(1)
+            })),
+            writeFile: jest.fn(),
+            createFolder: jest.fn(),
+            move: jest.fn().mockResolvedValue(undefined),
+            deleteFile: jest.fn(),
+            getTemplateContent: jest.fn().mockResolvedValue(''),
+            getSettings: jest.fn(() => ({ classePropertyName: 'classe' })),
+            listFiles: jest.fn().mockResolvedValue([]),
+            isFolder: jest.fn(() => false),
+            needDisplayRefresh: jest.fn(),
+            setIcon: jest.fn(),
+            sendNotice: jest.fn(),
+            getCurrentFile: jest.fn().mockReturnValue({ path: FILE_PATH }),
+            createDiv: jest.fn((className?: string) => {
+                const div = document.createElement('div');
+                if (className) div.className = className;
+                return div;
+            }),
+            getMetadata: jest.fn((file: IFile) => Promise.resolve(metadataStore.get(file.path) || {})),
+            updateMetadata: jest.fn((file: IFile, metadata: any) => {
+                metadataStore.set(file.path, metadata);
+                return Promise.resolve();
+            })
+        };
+
+        (mockApp.getFile as jest.Mock).mockImplementation(async (filePath: string) => {
+            const basename = path.basename(filePath);
+            const fullPath = path.join(testConfigPath, basename);
+            if (fs.existsSync(fullPath)) {
+                return {
+                    path: filePath,
+                    basename: path.basename(filePath, path.extname(filePath)),
+                    extension: path.extname(filePath).substring(1),
+                    name: path.basename(filePath)
+                } as IFile;
+            }
+            return null;
+        });
+
+        (mockApp.readFile as jest.Mock).mockImplementation(async (file: IFile) => {
+            const basename = path.basename(file.path);
+            const fullPath = path.join(testConfigPath, basename);
+            if (fs.existsSync(fullPath)) {
+                return fs.readFileSync(fullPath, 'utf-8');
+            }
+            throw new Error(`File not found: ${fullPath}`);
+        });
+
+        vault = new Vault(mockApp, {
+            templateFolder: 'templates',
+            personalName: 'TestUser',
+            configPath: testConfigPath
+        });
+    });
+
+    /** Le vault considère qu'une fiche existe déjà pour ce nom. */
+    function mockExistingFiche(existingNom: string | null): void {
+        jest.spyOn(vault, 'getFromLink').mockImplementation(async (link: string) => {
+            const nom = link.replace(/^\[\[|\]\]$/g, '');
+            return nom === existingNom ? ({ getFile: () => null } as any) : null;
+        });
+    }
+
+    async function renderFor(nom: string, item: any = ITEM): Promise<HTMLElement | null> {
+        metadataStore.set(FILE_PATH, { classe: 'Commune', nom });
+        const factory = vault.getDynamicClassFactory()!;
+        const CommuneClass = await factory.getClass('Commune');
+        const fileInstance = new File(vault, {
+            path: FILE_PATH,
+            name: `${nom}.md`,
+            basename: nom,
+            extension: 'md'
+        } as any);
+        const instance = new CommuneClass(vault, fileInstance);
+        const renderer = new DisplayRenderer(vault, (CommuneClass as any).Properties || {}, instance);
+        const container = document.createElement('div');
+        await renderer.renderDisplayItems(container, [item]);
+        const rendered = container.querySelector('.crm-data-table-container');
+        return rendered ? rendered as HTMLElement : null;
+    }
+
+    it('affiche les entrées de la fiche courante, avec badge Données', async () => {
+        mockExistingFiche('Centre déjà créé');
+        const el = await renderFor('38110 - Dolomieu');
+        expect(el).not.toBeNull();
+
+        // Badge « Données » dans le titre
+        const badge = el!.querySelector('.crm-data-badge');
+        expect(badge?.textContent).toBe('Données');
+
+        // Une seule ligne : « Centre déjà créé » a une fiche, l'autre
+        // commune est filtrée par parent
+        const rows = el!.querySelectorAll('.crm-data-row');
+        expect(rows.length).toBe(1);
+        expect(rows[0].textContent).toContain('Centre de loisirs Intercommunal de Dolomieu');
+        expect(rows[0].textContent).toContain('loisirs.dolomieu@valsdudauphine.fr');
+    });
+
+    it('ne rend rien quand aucune entrée ne correspond', async () => {
+        mockExistingFiche(null);
+        const el = await renderFor('38150 - Vernioz');
+        expect(el).toBeNull();
+    });
+
+    it('le bouton Créer la fiche crée via createInstanceFromDataObject puis rafraîchit', async () => {
+        mockExistingFiche('Centre déjà créé');
+        const el = await renderFor('38110 - Dolomieu');
+        expect(el).not.toBeNull();
+
+        const factory = vault.getDynamicClassFactory()!;
+        const createSpy = jest.spyOn(factory, 'createInstanceFromDataObject')
+            .mockResolvedValue({ getFile: () => null } as any);
+
+        const button = el!.querySelector('.crm-data-create-btn') as HTMLButtonElement;
+        expect(button).not.toBeNull();
+        expect(button.textContent).toContain('Créer la fiche');
+
+        button.click();
+        await new Promise((resolve) => setTimeout(resolve, 50));
+
+        expect(createSpy).toHaveBeenCalledTimes(1);
+        const args = createSpy.mock.calls[0];
+        expect(args[0]).toBe('CentreDeLoisirs');
+        expect(args[1].nom).toBe('Centre de loisirs Intercommunal de Dolomieu');
+        expect(args[2]).toBe(vault);
+        expect(mockApp.needDisplayRefresh).toHaveBeenCalled();
+
+        createSpy.mockRestore();
+    });
+});
