@@ -663,7 +663,14 @@ export class DisplayRenderer {
                 button.disabled = true;
                 button.textContent = "...";
                 try {
-                    await factory.createInstanceFromDataObject(className, entry, this.vault);
+                    const created = await factory.createInstanceFromDataObject(className, entry, this.vault);
+                    // Ouvrir la fiche créée (comme le fait le suggesteur) :
+                    // l'instance garde une référence fichier à jour même si
+                    // onCreate l'a déplacée dans l'arborescence du parent
+                    const createdFile = created?.getFile?.();
+                    if (createdFile) {
+                        this.vault.app.open(createdFile.getPath());
+                    }
                     this.vault.app.needDisplayRefresh();
                 } catch (error) {
                     console.error(`dataTable: échec de création de ${entry.nom || entry.name}`, error);

@@ -64,6 +64,7 @@ describe('DisplayRenderer - dataTable (entrées de données)', () => {
             listFiles: jest.fn().mockResolvedValue([]),
             isFolder: jest.fn(() => false),
             needDisplayRefresh: jest.fn(),
+            open: jest.fn(),
             setIcon: jest.fn(),
             sendNotice: jest.fn(),
             getCurrentFile: jest.fn().mockReturnValue({ path: FILE_PATH }),
@@ -158,14 +159,17 @@ describe('DisplayRenderer - dataTable (entrées de données)', () => {
         expect(el).toBeNull();
     });
 
-    it('le bouton Créer la fiche crée via createInstanceFromDataObject puis rafraîchit', async () => {
+    it('le bouton Créer la fiche crée via createInstanceFromDataObject puis ouvre la fiche', async () => {
         mockExistingFiche('Centre déjà créé');
         const el = await renderFor('38110 - Dolomieu');
         expect(el).not.toBeNull();
 
         const factory = vault.getDynamicClassFactory()!;
+        const createdPath = 'Instits/38110 - Dolomieu/Centre de loisirs Intercommunal de Dolomieu.md';
         const createSpy = jest.spyOn(factory, 'createInstanceFromDataObject')
-            .mockResolvedValue({ getFile: () => null } as any);
+            .mockResolvedValue({
+                getFile: () => ({ getPath: () => createdPath })
+            } as any);
 
         const button = el!.querySelector('.crm-data-create-btn') as HTMLButtonElement;
         expect(button).not.toBeNull();
@@ -179,6 +183,8 @@ describe('DisplayRenderer - dataTable (entrées de données)', () => {
         expect(args[0]).toBe('CentreDeLoisirs');
         expect(args[1].nom).toBe('Centre de loisirs Intercommunal de Dolomieu');
         expect(args[2]).toBe(vault);
+        // La fiche créée est ouverte (chemin retourné par l'instance)
+        expect(mockApp.open).toHaveBeenCalledWith(createdPath);
         expect(mockApp.needDisplayRefresh).toHaveBeenCalled();
 
         createSpy.mockRestore();
