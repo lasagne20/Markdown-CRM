@@ -65,6 +65,7 @@ describe('DisplayRenderer - dataTable (entrées de données)', () => {
             isFolder: jest.fn(() => false),
             needDisplayRefresh: jest.fn(),
             open: jest.fn(),
+            selectFile: jest.fn(),
             setIcon: jest.fn(),
             sendNotice: jest.fn(),
             getCurrentFile: jest.fn().mockReturnValue({ path: FILE_PATH }),
@@ -118,7 +119,7 @@ describe('DisplayRenderer - dataTable (entrées de données)', () => {
         });
     }
 
-    async function renderFor(nom: string, item: any = ITEM): Promise<HTMLElement | null> {
+    async function renderFor(nom: string, item: any = ITEM, setupInstance?: (instance: any) => void): Promise<HTMLElement | null> {
         metadataStore.set(FILE_PATH, { classe: 'Commune', nom });
         const factory = vault.getDynamicClassFactory()!;
         const CommuneClass = await factory.getClass('Commune');
@@ -129,6 +130,7 @@ describe('DisplayRenderer - dataTable (entrées de données)', () => {
             extension: 'md'
         } as any);
         const instance = new CommuneClass(vault, fileInstance);
+        if (setupInstance) { setupInstance(instance); }
         const renderer = new DisplayRenderer(vault, (CommuneClass as any).Properties || {}, instance);
         const container = document.createElement('div');
         await renderer.renderDisplayItems(container, [item]);
@@ -188,5 +190,53 @@ describe('DisplayRenderer - dataTable (entrées de données)', () => {
         expect(mockApp.needDisplayRefresh).toHaveBeenCalled();
 
         createSpy.mockRestore();
+    });
+
+    it('le bouton Fusionner remplit les champs vides de la fiche choisie et marque l\'entrée', async () => {
+        mockExistingFiche('Centre déjà créé');
+        const el = await renderFor('38110 - Dolomieu');
+        expect(el).not.toBeNull();
+
+        // Fiche cible existante, certains champs déjà remplis
+        const targetPath = 'Instits/Centre de loisirs valencin.md';
+        metadataStore.set(targetPath, {
+            classe: 'Institution',
+            nom: 'Centre de loisirs valencin',
+            telephone: '04 72 00 00 00'
+        });
+        (mockApp.selectFile as jest.Mock).mockResolvedValue({ path: targetPath });
+
+        const mergeButton = el!.querySelector('.crm-data-merge-btn') as HTMLButtonElement;
+        expect(mergeButton).not.toBeNull();
+        mergeButton.click();
+        await new Promise((resolve) => setTimeout(resolve, 50));
+
+        expect(mockApp.selectFile).toHaveBeenCalledWith(
+            vault, ['Institution'], expect.objectContaining({ hint: expect.stringContaining('Centre de loisirs Intercommunal de Dolomieu') })
+        );
+        const merged = metadataStore.get(targetPath);
+        // Champs vides remplis depuis la donnée
+        expect(merged.email).toBe('loisirs.dolomieu@valsdudauphine.fr');
+        expect(merged.adresse).toBe('Rue du Stade, 38110 Dolomieu');
+        // Champs existants préservés (les valeurs saisies priment)
+        expect(merged.telephone).toBe('04 72 00 00 00');
+        // Marqueur : l'entrée est consommée par cette fiche
+        expect(merged.dataMerged).toEqual(['Centre de loisirs Intercommunal de Dolomieu']);
+        expect(mockApp.needDisplayRefresh).toHaveBeenCalled();
+    });
+
+    it('une entrée marquée dataMerged sur une fiche enfant n\'est plus proposée', async () => {
+        // La 2e entrée a déjà une fiche à son nom, la 1re est marquée
+        // dataMerged sur une fiche enfant : aucune ligne à afficher
+        mockExistingFiche('Centre déjà créé');
+        const el = await renderFor('38110 - Dolomieu', ITEM, (instance: any) => {
+            instance.findChildren = async () => [{
+                getPropertyValue: async (prop: string) =>
+                    prop === 'dataMerged'
+                        ? ['Centre de loisirs Intercommunal de Dolomieu']
+                        : null
+            }];
+        });
+        expect(el).toBeNull();
     });
 });

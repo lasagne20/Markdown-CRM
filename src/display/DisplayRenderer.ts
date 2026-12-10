@@ -600,13 +600,32 @@ export class DisplayRenderer {
         }
 
         const currentName = context.getName();
+        // Entrées déjà consommées par une fiche existante : le merge
+        // écrit un marqueur dataMerged (liste des noms d'entrées) sur la
+        // fiche cible, on les retire ici pour ne pas re-proposer la ligne
+        const mergedEntries = new Set<string>();
+        try {
+            const children = (await context.findChildren?.()) || [];
+            for (const child of children as any[]) {
+                let marker = await child.getPropertyValue?.('dataMerged');
+                if (typeof marker === 'string') {
+                    try { marker = JSON.parse(marker); } catch { marker = null; }
+                }
+                if (Array.isArray(marker)) {
+                    for (const mergedNom of marker) { mergedEntries.add(String(mergedNom)); }
+                }
+            }
+        } catch { /* pas d'enfants lisibles : on ne filtre pas */ }
+
         // Entrées attachées à la fiche courante, sans fiche md déjà créée
         const rows: any[] = [];
         for (const entry of allData) {
             if (!entry || typeof entry !== 'object') { continue; }
             if (entry.parent !== currentName) { continue; }
+            const entryName = String(entry.nom || entry.name || '');
+            if (mergedEntries.has(entryName)) { continue; }
             try {
-                const existing = await this.vault.getFromLink(`[[${entry.nom || entry.name}]]`);
+                const existing = await this.vault.getFromLink(`[[${entryName}]]`);
                 if (existing) { continue; }
             } catch { /* pas de fiche : on garde la ligne */ }
             rows.push(entry);
@@ -653,15 +672,15 @@ export class DisplayRenderer {
                 row.appendChild(td);
             }
             const actionCell = document.createElement("td");
-            actionCell.classList.add("crm-data-create-cell");
-            const button = document.createElement("button");
-            button.classList.add("crm-data-create-btn");
-            button.textContent = "Créer la fiche";
-            button.onclick = async (event: MouseEvent) => {
+            actionCell.classList.add("crm-data-actions");
+            const createButton = document.createElement("button");
+            createButton.classList.add("crm-data-create-btn", "mod-cta");
+            createButton.textContent = "Créer la fiche";
+            createButton.onclick = async (event: MouseEvent) => {
                 event.preventDefault();
                 event.stopPropagation();
-                button.disabled = true;
-                button.textContent = "...";
+                createButton.disabled = true;
+                createButton.textContent = "...";
                 try {
                     const created = await factory.createInstanceFromDataObject(className, entry, this.vault);
                     // Ouvrir la fiche créée (comme le fait le suggesteur) :
@@ -674,11 +693,60 @@ export class DisplayRenderer {
                     this.vault.app.needDisplayRefresh();
                 } catch (error) {
                     console.error(`dataTable: échec de création de ${entry.nom || entry.name}`, error);
-                    button.disabled = false;
-                    button.textContent = "Créer la fiche";
+                    createButton.disabled = false;
+                    createButton.textContent = "Créer la fiche";
                 }
             };
-            actionCell.appendChild(button);
+
+            // Fusion : la donnée correspond à une fiche existante qui porte
+            // un autre nom. L'utilisateur choisit la fiche ; les propriétés
+            // VIDES de celle-ci sont remplies depuis la donnée (les valeurs
+            // déjà saisies priment) et un marqueur dataMerged consomme
+            // l'entrée (elle disparaît de la table au prochain rendu).
+            const mergeButton = document.createElement("button");
+            mergeButton.classList.add("crm-data-merge-btn");
+            mergeButton.textContent = "Fusionner...";
+            mergeButton.title = "Cette donnée correspond à une fiche existante ?";
+            mergeButton.onclick = async (event: MouseEvent) => {
+                event.preventDefault();
+                event.stopPropagation();
+                const entryName = String(entry.nom || entry.name || '');
+                mergeButton.disabled = true;
+                try {
+                    const selected: any = await this.vault.app.selectFile(this.vault, ['Institution'], {
+                        hint: `Fiche existante correspondant à « ${entryName} » — les champs vides seront remplis depuis la donnée`
+                    });
+                    // Annulé : le plugin renvoie l'IFile directement, mais
+                    // d'autres implémentations peuvent renvoyer {file}
+                    const targetFile: any = selected?.file ?? selected;
+                    if (!targetFile?.path) {
+                        mergeButton.disabled = false;
+                        return;
+                    }
+                    const metadata = await this.vault.app.getMetadata(targetFile) || {};
+                    let merged: { [key: string]: any } = { ...metadata };
+                    const populateManager = (this.vault as any).getPopulateManager?.();
+                    if (populateManager?.mergeDataWithMetadata) {
+                        merged = await populateManager.mergeDataWithMetadata(className, entry, metadata);
+                    }
+                    let marker = merged['dataMerged'];
+                    if (typeof marker === 'string') {
+                        try { marker = JSON.parse(marker); } catch { marker = null; }
+                    }
+                    if (!Array.isArray(marker)) { marker = []; }
+                    if (!marker.includes(entryName)) {
+                        merged['dataMerged'] = [...marker, entryName];
+                    }
+                    await this.vault.app.updateMetadata(targetFile, merged);
+                    this.vault.app.needDisplayRefresh();
+                } catch (error) {
+                    console.error(`dataTable: échec de fusion de ${entry.nom || entry.name}`, error);
+                    mergeButton.disabled = false;
+                }
+            };
+
+            actionCell.appendChild(createButton);
+            actionCell.appendChild(mergeButton);
             row.appendChild(actionCell);
             body.appendChild(row);
         }
