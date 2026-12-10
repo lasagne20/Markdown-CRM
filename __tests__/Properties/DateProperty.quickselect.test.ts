@@ -55,13 +55,18 @@ describe('DateProperty - quickSelect (semaine suivante, 1 mois, 6 mois, supprime
         ) as HTMLElement[];
     };
 
-    test('les 4 boutons sont rendus avec leur libellé', async () => {
+    test('les 4 boutons sont rendus en icône seule, libellé en tooltip', async () => {
         const buttons = await getButtons();
         expect(buttons).toHaveLength(4);
-        expect(buttons[0].textContent).toContain('Semaine suivante');
-        expect(buttons[1].textContent).toContain('1 mois');
-        expect(buttons[2].textContent).toContain('6 mois');
-        expect(buttons[3].textContent).toContain('Supprimer');
+        expect(buttons[0].title).toBe('Semaine suivante');
+        expect(buttons[1].title).toBe('1 mois');
+        expect(buttons[2].title).toBe('6 mois');
+        expect(buttons[3].title).toBe('Supprimer');
+        // Icône seule, pas de libellé textuel (le mock setIcon injecte
+        // "[calendar-clock]" ; Obsidian réel y met un SVG sans texte)
+        expect(buttons[0].textContent).not.toContain('Semaine suivante');
+        expect(buttons[0].textContent).toContain('[calendar-clock]');
+        expect(buttons[3].textContent).toContain('[trash-2]');
     });
 
     test('semaine suivante : aujourd\'hui + 7 jours', async () => {

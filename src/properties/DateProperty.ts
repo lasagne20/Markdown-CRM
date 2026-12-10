@@ -176,11 +176,8 @@ export class DateProperty extends Property {
             if (iconMap[option]) {
                 this.vault.app.setIcon(button, iconMap[option]);
             }
-            const label = labelMap[option] ?? option;
-            button.title = label;
-            // setIcon remplace le contenu du bouton : le libellé est
-            // ajouté APRÈS l'icône
-            button.appendChild(document.createTextNode(label));
+            // Icone seule : le libellé complet est en tooltip au survol
+            button.title = labelMap[option] ?? option;
 
             button.addEventListener("click", async () => {
                 // Supprimer : vide la date et montre le champ de saisie
