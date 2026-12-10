@@ -600,22 +600,44 @@ export class DisplayRenderer {
         }
 
         const currentName = context.getName();
+        // Enfants de la fiche courante : servent à la dédup des entrées déjà
+        // consommées (marqueur dataMerged) et au choix de la fiche cible du
+        // bouton Fusionner (les institutions de la commune)
+        let children: any[] = [];
+        try {
+            children = (await context.findChildren?.()) || [];
+        } catch { /* pas d'enfants lisibles : on ne filtre pas */ }
+
         // Entrées déjà consommées par une fiche existante : le merge
         // écrit un marqueur dataMerged (liste des noms d'entrées) sur la
         // fiche cible, on les retire ici pour ne pas re-proposer la ligne
         const mergedEntries = new Set<string>();
+        for (const child of children) {
+            let marker = await child.getPropertyValue?.('dataMerged');
+            if (typeof marker === 'string') {
+                try { marker = JSON.parse(marker); } catch { marker = null; }
+            }
+            if (Array.isArray(marker)) {
+                for (const mergedNom of marker) { mergedEntries.add(String(mergedNom)); }
+            }
+        }
+
+        // Institutions de la fiche (Institution et ses sous-classes :
+        // CentreDeLoisirs, Ecole...) : cibles possibles du Fusionner
+        let institutionChildren: any[] = [];
         try {
-            const children = (await context.findChildren?.()) || [];
-            for (const child of children as any[]) {
-                let marker = await child.getPropertyValue?.('dataMerged');
-                if (typeof marker === 'string') {
-                    try { marker = JSON.parse(marker); } catch { marker = null; }
-                }
-                if (Array.isArray(marker)) {
-                    for (const mergedNom of marker) { mergedEntries.add(String(mergedNom)); }
+            const configManager = factory.getConfigManager();
+            const availableClasses = await configManager.getAvailableClasses();
+            const institutionClasses = new Set(
+                await configManager.getExtendedClasses(['Institution'], availableClasses)
+            );
+            for (const child of children) {
+                const childClass = child.getClassName?.() ?? child.name;
+                if (institutionClasses.has(childClass)) {
+                    institutionChildren.push(child);
                 }
             }
-        } catch { /* pas d'enfants lisibles : on ne filtre pas */ }
+        } catch { /* classe Institution inconnue : pas de cibles */ }
 
         // Entrées attachées à la fiche courante, sans fiche md déjà créée
         const rows: any[] = [];
@@ -713,16 +735,28 @@ export class DisplayRenderer {
                 const entryName = String(entry.nom || entry.name || '');
                 mergeButton.disabled = true;
                 try {
-                    const selected: any = await this.vault.app.selectFile(this.vault, ['Institution'], {
-                        hint: `Fiche existante correspondant à « ${entryName} » — les champs vides seront remplis depuis la donnée`
-                    });
-                    // Annulé : le plugin renvoie l'IFile directement, mais
-                    // d'autres implémentations peuvent renvoyer {file}
-                    const targetFile: any = selected?.file ?? selected;
-                    if (!targetFile?.path) {
+                    if (institutionChildren.length === 0) {
+                        this.vault.app.sendNotice?.('Aucune institution dans cette commune à fusionner avec cette donnée.');
                         mergeButton.disabled = false;
                         return;
                     }
+                    // Choix STRICTEMENT restreint aux institutions de la
+                    // commune (enfants de la fiche courante), avec recherche
+                    // floue. selectFile aurait montré toutes les institutions
+                    // du vault dès 3 caractères (repli global du suggester).
+                    const choices = institutionChildren.map((child: any) => ({
+                        name: child.getName?.() ?? String(child),
+                        file: child.getFile?.()
+                    }));
+                    const selected: any = await this.vault.app.selectFromList(choices, {
+                        multiple: false,
+                        title: `Fusionner « ${entryName} » dans quelle fiche ? (les champs vides seront remplis)`
+                    });
+                    if (!selected?.file) {
+                        mergeButton.disabled = false; // annulé
+                        return;
+                    }
+                    const targetFile: any = selected.file;
                     const metadata = await this.vault.app.getMetadata(targetFile) || {};
                     let merged: { [key: string]: any } = { ...metadata };
                     const populateManager = (this.vault as any).getPopulateManager?.();

@@ -66,6 +66,7 @@ describe('DisplayRenderer - dataTable (entrées de données)', () => {
             needDisplayRefresh: jest.fn(),
             open: jest.fn(),
             selectFile: jest.fn(),
+            selectFromList: jest.fn(),
             setIcon: jest.fn(),
             sendNotice: jest.fn(),
             getCurrentFile: jest.fn().mockReturnValue({ path: FILE_PATH }),
@@ -192,28 +193,42 @@ describe('DisplayRenderer - dataTable (entrées de données)', () => {
         createSpy.mockRestore();
     });
 
-    it('le bouton Fusionner remplit les champs vides de la fiche choisie et marque l\'entrée', async () => {
+    it('le bouton Fusionner propose les institutions de la commune et remplit les champs vides', async () => {
         mockExistingFiche('Centre déjà créé');
-        const el = await renderFor('38110 - Dolomieu');
-        expect(el).not.toBeNull();
-
-        // Fiche cible existante, certains champs déjà remplis
+        // Fiche cible : institution enfant de la commune (nom différent de la donnée)
         const targetPath = 'Instits/Centre de loisirs valencin.md';
         metadataStore.set(targetPath, {
             classe: 'Institution',
             nom: 'Centre de loisirs valencin',
             telephone: '04 72 00 00 00'
         });
-        (mockApp.selectFile as jest.Mock).mockResolvedValue({ path: targetPath });
+        const targetChild = {
+            getClassName: () => 'Institution',
+            getName: () => 'Centre de loisirs valencin',
+            getFile: () => ({ path: targetPath }),
+            getPropertyValue: async () => null
+        };
+        const el = await renderFor('38110 - Dolomieu', ITEM, (instance: any) => {
+            instance.findChildren = async () => [targetChild];
+        });
+        expect(el).not.toBeNull();
+
+        (mockApp.selectFromList as jest.Mock).mockResolvedValue({
+            name: 'Centre de loisirs valencin',
+            file: { path: targetPath }
+        });
 
         const mergeButton = el!.querySelector('.crm-data-merge-btn') as HTMLButtonElement;
         expect(mergeButton).not.toBeNull();
         mergeButton.click();
         await new Promise((resolve) => setTimeout(resolve, 50));
 
-        expect(mockApp.selectFile).toHaveBeenCalledWith(
-            vault, ['Institution'], expect.objectContaining({ hint: expect.stringContaining('Centre de loisirs Intercommunal de Dolomieu') })
-        );
+        // Le picker ne propose QUE les institutions enfants de la commune
+        const pickerArgs = (mockApp.selectFromList as jest.Mock).mock.calls[0];
+        expect(pickerArgs[0]).toEqual([{ name: 'Centre de loisirs valencin', file: { path: targetPath } }]);
+        expect(pickerArgs[1].multiple).toBe(false);
+        expect(pickerArgs[1].title).toContain('Centre de loisirs Intercommunal de Dolomieu');
+
         const merged = metadataStore.get(targetPath);
         // Champs vides remplis depuis la donnée
         expect(merged.email).toBe('loisirs.dolomieu@valsdudauphine.fr');
