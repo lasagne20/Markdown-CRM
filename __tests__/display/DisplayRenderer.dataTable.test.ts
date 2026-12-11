@@ -243,6 +243,8 @@ describe('DisplayRenderer - dataTable (entrées de données)', () => {
         // Feedback visible
         expect(mockApp.sendNotice).toHaveBeenCalledWith(expect.stringContaining('Fusion OK'));
         expect(mockApp.needDisplayRefresh).toHaveBeenCalled();
+        // La fiche fusionnée est ouverte
+        expect(mockApp.open).toHaveBeenCalledWith(targetPath);
     });
 
     it('le renommage est proposé (prérempli avec le nom de la donnée) et renomme la fiche', async () => {

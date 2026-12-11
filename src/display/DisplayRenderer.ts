@@ -861,6 +861,20 @@ export class DisplayRenderer {
                         && merged[key] !== undefined && merged[key] !== null && merged[key] !== ''
                     ).length;
                     this.vault.app.sendNotice?.(`Fusion OK dans « ${currentFicheName} » : ${filledCount} champ(s) rempli(s).`);
+
+                    // Ouvrir la fiche fusionnée (comme le bouton Créer la
+                    // fiche) : résolution fraîche par nom — le renommage a
+                    // pu changer le chemin de la cible depuis le picker
+                    try {
+                        const openTarget: any = await this.vault.getFromLink(`[[${finalFicheName}]]`);
+                        const openPath = openTarget?.getFile?.()?.getPath?.()
+                            ?? targetFile.getPath?.()
+                            ?? targetFile.path;
+                        if (openPath) {
+                            this.vault.app.open(openPath);
+                        }
+                    } catch { /* ouverture best effort */ }
+
                     this.vault.app.needDisplayRefresh();
                 } catch (error) {
                     console.error(`dataTable: échec de fusion de ${entry.nom || entry.name}`, error);
