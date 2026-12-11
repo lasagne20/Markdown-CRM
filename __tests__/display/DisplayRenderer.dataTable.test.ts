@@ -122,11 +122,15 @@ describe('DisplayRenderer - dataTable (entrées de données)', () => {
     }
 
     async function renderFor(nom: string, item: any = ITEM, setupInstance?: (instance: any) => void): Promise<HTMLElement | null> {
-        metadataStore.set(FILE_PATH, { classe: 'Commune', nom });
+        // Chemin cohérent avec le nom (une fiche réelle a toujours un
+        // basename de chemin == son nom : les comparaisons de liens
+        // [[...]] matchent par basename)
+        const filePath = `Communes/${nom}.md`;
+        metadataStore.set(filePath, { classe: 'Commune', nom });
         const factory = vault.getDynamicClassFactory()!;
         const CommuneClass = await factory.getClass('Commune');
         const fileInstance = new File(vault, {
-            path: FILE_PATH,
+            path: filePath,
             name: `${nom}.md`,
             basename: nom,
             extension: 'md'
@@ -370,5 +374,77 @@ describe('DisplayRenderer - dataTable (entrées de données)', () => {
         expect(rows[0].textContent).toContain('Délégué de territoire');
         expect(rows[1].textContent).toContain('Jean Martin');
         expect(rows[1].textContent).toContain('Maire');
+    });
+
+    it('source.conditions filtre les entrées (remplace le filtre parent)', async () => {
+        // Seuls les délégués : un poste institution == [[TE 38]] dans
+        // l'entrée (plucking des postes) — le maire n'en a pas
+        mockExistingFiche(null);
+        const deleguesItem = {
+            type: 'dataTable',
+            title: 'Élus te38',
+            source: {
+                class: 'Commune',
+                conditions: [
+                    { property: 'postes.institution', type: 'contains', value: '[[TE 38]]' }
+                ]
+            },
+            columns: [{ name: 'Nom', propertyName: 'nom' }]
+        };
+        const el = await renderFor('38110 - Dolomieu', deleguesItem);
+        expect(el).not.toBeNull();
+
+        const rows = el!.querySelectorAll('.crm-data-row');
+        expect(rows.length).toBe(1);
+        expect(rows[0].textContent).toContain('Claude Dupont');
+    });
+
+    it('source.conditions remplace le filtre parent (comparaison littérale)', async () => {
+        mockExistingFiche(null);
+        const scopedItem = {
+            type: 'dataTable',
+            title: 'Élus',
+            source: {
+                class: 'Commune',
+                conditions: [
+                    // "parent" est un champ texte (pas un lien) : le
+                    // mot-clé current ne s'applique qu'aux valeurs
+                    // [[lien]] — on filtre sur un champ littéral, la
+                    // condition remplace le filtre parent (fiche
+                    // indépendante : les maires apparaissent partout)
+                    { property: 'fonction', type: 'equals', value: 'Maire' }
+                ]
+            },
+            columns: [{ name: 'Nom', propertyName: 'nom' }]
+        };
+        const el = await renderFor('38540 - Valencin', scopedItem);
+        expect(el).not.toBeNull();
+        const rows = el!.querySelectorAll('.crm-data-row');
+        expect(rows.length).toBe(1);
+        expect(rows[0].textContent).toContain('Jean Martin');
+    });
+
+    it('source.conditions : contains current sur les postes (liens [[...]])', async () => {
+        // Même mécanisme que l'onglet Délégués de TE 38 : les institutions
+        // des postes sont des [[liens]], le mot-clé current s'applique
+        mockExistingFiche(null);
+        const currentPosteItem = {
+            type: 'dataTable',
+            title: 'Élus',
+            source: {
+                class: 'Commune',
+                conditions: [
+                    { property: 'postes.institution', type: 'contains', value: 'current' }
+                ]
+            },
+            columns: [{ name: 'Nom', propertyName: 'nom' }]
+        };
+        // Fiche Dolomieu : les deux entrées ont un poste [[38110 - Dolomieu]]
+        const el = await renderFor('38110 - Dolomieu', currentPosteItem);
+        expect(el).not.toBeNull();
+        expect(el!.querySelectorAll('.crm-data-row').length).toBe(2);
+        // Fiche Valencin : aucune entrée n'a de poste sur elle
+        const elOther = await renderFor('38540 - Valencin', currentPosteItem);
+        expect(elOther).toBeNull();
     });
 });

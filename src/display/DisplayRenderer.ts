@@ -639,11 +639,39 @@ export class DisplayRenderer {
             }
         } catch { /* classe Institution inconnue : pas de cibles */ }
 
-        // Entrées attachées à la fiche courante, sans fiche md déjà créée
+        // Entrées de la data sans fiche md déjà créée. Par défaut : filtrage
+        // par parent (le nom de la fiche courante). source.conditions, si
+        // présentes, REMPLACENT ce filtre : les conditions (syntaxe et moteur
+        // des conditions de fiches) sont évaluées sur chaque ENTRÉE, et le
+        // périmètre parent se ré-exprime avec le mot-clé existant "current"
+        // (ex : {property: parent, type: equals, value: current}).
+        const entryConditions = item.source?.conditions;
+        let entryFilter: ((entry: any) => Promise<boolean>) | null = null;
+        if (Array.isArray(entryConditions) && entryConditions.length > 0) {
+            const conditionManager = this.vault.conditionManager;
+            entryFilter = async (entry: any) => {
+                // Pseudo-instance : le moteur de conditions lit l'entrée
+                // comme une fiche (chemins imbriqués -> plucking des
+                // tableaux, géré par ConditionManager.getPropertyValue)
+                const pseudoEntry: any = {
+                    getProperty: (propName: string) => ({
+                        read: async () => entry[propName]
+                    }),
+                    getPropertyValue: async (propName: string) => entry[propName]
+                };
+                try {
+                    return await conditionManager.evaluateConditions(entryConditions, pseudoEntry, this.context);
+                } catch {
+                    return false;
+                }
+            };
+        }
         const rows: any[] = [];
         for (const entry of allData) {
             if (!entry || typeof entry !== 'object') { continue; }
-            if (entry.parent !== currentName) { continue; }
+            if (entryFilter) {
+                if (!await entryFilter(entry)) { continue; }
+            } else if (entry.parent !== currentName) { continue; }
             const entryName = String(entry.nom || entry.name || '');
             if (mergedEntries.has(entryName)) { continue; }
             try {
