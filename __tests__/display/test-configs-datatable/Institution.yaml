@@ -1,0 +1,14 @@
+className: "Institution"
+classIcon: "landmark"
+
+properties:
+  nom:
+    type: "NameProperty"
+    title: "Nom"
+
+  etat:
+    type: "SelectProperty"
+    title: "Etat"
+    options:
+      - name: "Pas encore contacté"
+        color: "gray"

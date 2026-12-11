@@ -1,0 +1,8 @@
+className: "Ecole"
+classIcon: "school"
+extend: Institution
+
+properties:
+  nom:
+    type: "NameProperty"
+    title: "Nom"

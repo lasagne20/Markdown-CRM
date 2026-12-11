@@ -1199,13 +1199,13 @@ export class DisplayRenderer {
                 console.warn(`Unknown smartFilter type: ${smartFilter}`);
         }
 
-        // Filter by class name for smartFilter cases that don't inherently filter by class
+        // Filter by class name for smartFilter cases that don't inherently filter by class.
+        // source.class ET ses sous-classes : une fiche Ecole/CentreDeLoisirs
+        // (extend: Institution) doit apparaître dans la table Institution
         if (smartFilter !== 'all' && smartFilter !== 'roots' && !source.class.includes('.')) {
-            instances = instances.filter((instance: Classe) => {
-                const instanceClassName = (instance as any).name;
-                const matches = instanceClassName === source.class;
-                return matches;
-            });
+            const instanceClassNames = [...new Set(instances.map((i: any) => i.name))] as string[];
+            const accepted = await this.getExtendedClassNames(source.class, instanceClassNames);
+            instances = instances.filter((instance: any) => accepted.has(instance.name));
         }
 
         // Apply conditions if specified
@@ -1262,6 +1262,26 @@ export class DisplayRenderer {
         }
 
         return instances;
+    }
+
+    /**
+     * source.class et ses sous-classes (ex : Institution -> Ecole,
+     * CentreDeLoisirs via extend). Repli sur le nom seul si la factory
+     * ou la config ne sont pas disponibles.
+     */
+    private async getExtendedClassNames(className: string, availableClasses: string[]): Promise<Set<string>> {
+        const factory = this.vault.getDynamicClassFactory();
+        if (!factory) {
+            return new Set([className]);
+        }
+        try {
+            const configManager = factory.getConfigManager();
+            const extended = await configManager.getExtendedClasses([className], availableClasses);
+            return new Set(extended);
+        } catch (error) {
+            console.warn(`Failed to resolve subclasses of ${className}:`, error);
+            return new Set([className]);
+        }
     }
 
     /**
