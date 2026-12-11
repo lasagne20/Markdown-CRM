@@ -345,9 +345,10 @@ describe('DisplayRenderer - dataTable (entrées de données)', () => {
         expect(el).toBeNull();
     });
 
-    it('colonnes : un chemin dans l entrée (postes[0].poste) est résolu', async () => {
-        // Élus de la commune : data de la classe Commune (elus-mini.json),
-        // le poste vit DANS l'entrée — la cellule lit postes[0].poste
+    it('colonnes : un chemin dans l entrée (postes[1].poste) est résolu', async () => {
+        // Élus de la commune : data de la classe Commune (elus-mini.json).
+        // "fonction" est un champ plat d'affichage ; postes[1].poste lit
+        // le poste TE 38 du délégué (le maire n'en a qu'un : cellule vide)
         mockExistingFiche(null);
         const elusItem = {
             type: 'dataTable',
@@ -355,7 +356,8 @@ describe('DisplayRenderer - dataTable (entrées de données)', () => {
             source: { class: 'Commune' },
             columns: [
                 { name: 'Nom', propertyName: 'nom' },
-                { name: 'Poste', propertyName: 'postes[0].poste' }
+                { name: 'Fonction', propertyName: 'fonction' },
+                { name: 'TE 38', propertyName: 'postes[1].poste' }
             ]
         };
         const el = await renderFor('38110 - Dolomieu', elusItem);
