@@ -1000,6 +1000,35 @@ export class ConditionManager {
      */
     private async getPropertyValue(instance: Classe, propertyName: string): Promise<any> {
         try {
+            // Indexation de tableau dans les chemins de conditions
+            // (ex: "postes[0].institution") : même syntaxe que les colonnes
+            // de table — on lit l'élément indexé puis on navigue le reste
+            // du chemin sur cet élément
+            const indexMatch = propertyName.match(/^(\w+)\[(\d+)\](?:\.(.+))?$/);
+            if (indexMatch) {
+                const [, baseName, indexStr, nestedPath] = indexMatch;
+                const baseProperty = instance.getProperty(baseName);
+                if (!baseProperty) {
+                    console.warn(`Property ${baseName} not found on instance`);
+                    return null;
+                }
+                const baseValue = await baseProperty.read(instance);
+                if (!Array.isArray(baseValue)) {
+                    return null;
+                }
+                const element = baseValue[parseInt(indexStr, 10)];
+                if (element === null || element === undefined) {
+                    return null;
+                }
+                if (!nestedPath) {
+                    return element;
+                }
+                if (typeof element !== 'object') {
+                    return null;
+                }
+                return await this.navigateNestedPath(element, nestedPath.split('.'));
+            }
+
             // Check if this is a nested property path (e.g., "suivie.action")
             if (propertyName.includes('.')) {
                 const parts = propertyName.split('.');
