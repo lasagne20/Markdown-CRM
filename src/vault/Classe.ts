@@ -380,6 +380,167 @@ export class Classe {
     }
 
     /**
+     * Une propriété parent (config parents/parent) est renseignée avec une
+     * valeur non vide — même si elle ne résout pas vers un fichier existant
+     */
+    private async hasParentPropertyWithValue(): Promise<boolean> {
+        const candidates = this.getParentPropertyCandidates();
+        for (const propName of candidates) {
+            const prop = this.getProperty(propName);
+            if (!prop) {
+                continue;
+            }
+            const value = await this.getPropertyValue(propName);
+            if (this.isNonEmptyValue(value)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Noms des propriétés parent candidates (config parents, repli sur
+     * parent simple)
+     */
+    private getParentPropertyCandidates(): string[] {
+        const parentPropNames = (this.constructor as typeof Classe).parentPropertyNames;
+        if (parentPropNames && parentPropNames.length > 0) {
+            return parentPropNames;
+        }
+        const parentPropName = (this.constructor as typeof Classe).parentPropertyName;
+        return parentPropName ? [parentPropName] : [];
+    }
+
+    private isNonEmptyValue(value: any): boolean {
+        if (value === null || value === undefined || value === '') {
+            return false;
+        }
+        if (Array.isArray(value)) {
+            return value.length > 0;
+        }
+        if (typeof value === 'object') {
+            return Object.keys(value).length > 0;
+        }
+        return true;
+    }
+
+    /**
+     * Le parent pointé par une propriété parent n'existe pas comme fiche :
+     * s'il existe comme ENTRÉE dans les data de l'une des classes
+     * autorisées par la propriété (ex : une commune de te38.json pointée
+     * par postes[0].institution), on le matérialise comme une création
+     * normale — createInstanceFromDataObject gère ses propres parents en
+     * récursif — puis on renvoie son fichier.
+     */
+    private async materializeParentFromData(): Promise<File | undefined> {
+        try {
+            const factory = (this.vault as any).getDynamicClassFactory?.();
+            if (!factory) {
+                return undefined;
+            }
+            const configManager = factory.getConfigManager();
+
+            for (const propName of this.getParentPropertyCandidates()) {
+                const prop = this.getProperty(propName);
+                if (!prop) {
+                    continue;
+                }
+                const value = await this.getPropertyValue(propName);
+                if (!this.isNonEmptyValue(value)) {
+                    continue;
+                }
+
+                // Liens candidats : la propriété elle-même (file/multiFile)
+                // ou sa première sous-propriété fichier (ObjectProperty,
+                // ex : postes -> institution)
+                const typedProp = prop as any;
+                let rawLinks: any = value;
+                let classes: string[] = typedProp.classes || [];
+                if (typedProp.type === 'object') {
+                    const values = Array.isArray(value) ? value : [value];
+                    const firstObj = values.find((v: any) => v && typeof v === 'object' && !Array.isArray(v));
+                    if (!firstObj) {
+                        continue;
+                    }
+                    let nestedFileProp: any = null;
+                    for (const nested of Object.values(typedProp.properties || {})) {
+                        const np = nested as any;
+                        if (np.type === 'file' || np.type === 'multiFile') {
+                            nestedFileProp = np;
+                            break;
+                        }
+                    }
+                    if (!nestedFileProp) {
+                        continue;
+                    }
+                    rawLinks = firstObj[nestedFileProp.name];
+                    classes = nestedFileProp.classes || [];
+                }
+
+                const linkNames = this.extractLinkTargets(rawLinks);
+                if (linkNames.length === 0 || classes.length === 0) {
+                    continue;
+                }
+
+                // Classes autorisées + leurs sous-classes
+                // (Institution, Lieu -> Commune...)
+                const available = await configManager.getAvailableClasses();
+                const searchClasses = await configManager.getExtendedClasses(classes, available);
+
+                for (const linkName of linkNames) {
+                    for (const className of searchClasses) {
+                        const data = await configManager.loadClassData(className);
+                        const entry = data.find((d: any) =>
+                            d && (d.nom === linkName || d.name === linkName)
+                        );
+                        if (!entry) {
+                            continue;
+                        }
+                        console.log(`[Parent] Matérialisation de "${linkName}" depuis les data ${className} (parent via ${propName})`);
+                        await factory.createInstanceFromDataObject(className, entry, this.vault);
+                        // Re-résoudre le lien : la fiche doit exister désormais
+                        const classe = await this.vault.getFromLink(`[[${linkName}]]`);
+                        if (classe?.getFile()) {
+                            return classe.getFile();
+                        }
+                    }
+                }
+            }
+        } catch (error) {
+            console.warn('[Parent] Échec de la matérialisation du parent depuis les data :', error);
+        }
+        return undefined;
+    }
+
+    /**
+     * Noms ciblés par des valeurs de liens brutes : "[[X]]" (alias inclus),
+     * tableaux de liens, ou noms nus
+     */
+    private extractLinkTargets(raw: any): string[] {
+        const targets: string[] = [];
+        const push = (v: any) => {
+            if (typeof v !== 'string') {
+                return;
+            }
+            const trimmed = v.trim();
+            if (!trimmed) {
+                return;
+            }
+            const match = trimmed.match(/^\[\[([^\]|]+)(?:\|[^\]]*)?\]\]$/);
+            const target = (match ? match[1] : trimmed).trim();
+            if (target) {
+                targets.push(target);
+            }
+        };
+        if (Array.isArray(raw)) {
+            raw.forEach(push);
+        } else {
+            push(raw);
+        }
+        return targets;
+    }
+
+    /**
      * Get the parent Classe instance of this instance
      * Returns the parent as a Classe instance, or undefined if no parent exists
      */
@@ -683,10 +844,17 @@ export class Classe {
         // Use the parent file already resolved from the new value if available.
         // Falling back to this.getParentFile() handles callers that don't pass oldMetadata
         // (e.g. onCreate / onUpdate) where no pre-validated value exists yet.
-        const parentFile = resolvedParentFile ?? await this.getParentFile();
+        let parentFile = resolvedParentFile ?? await this.getParentFile();
         if (!parentFile) {
-            // No parent configured or found
-            return;
+            // Le parent n'existe pas comme fiche : le matérialiser depuis
+            // les data si l'une des classes autorisées par la propriété
+            // parent contient une entrée à son nom (ex : commune te38.json
+            // d'un délégué), comme une création normale
+            parentFile = await this.materializeParentFromData();
+            if (!parentFile) {
+                // No parent configured or found
+                return;
+            }
         }
         
         const parentFolderPath = parentFile.getFolderPath();
@@ -871,6 +1039,11 @@ export class Classe {
                 // Parent property has a value, set up folder structure
                 await this.updateParentFolder();
             }
+        } else if (await this.hasParentPropertyWithValue()) {
+            // Parent property filled in but resolving to no existing file
+            // (ex : délégué d'une commune sans fiche) : updateParentFolder
+            // tentera de matérialiser le parent depuis les data
+            await this.updateParentFolder();
         }
         await this.migratePropertyAliases();
 
