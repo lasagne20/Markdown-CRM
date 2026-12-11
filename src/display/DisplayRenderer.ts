@@ -434,6 +434,23 @@ export class DisplayRenderer {
         
         if (!item.tabs) return container;
 
+        // Conditions d'affichage par onglet : un onglet dont les
+        // conditions échouent (évaluées sur la fiche courante, comme
+        // les conditions d'item) n'est ni affiché ni rendu
+        const visibleTabs: any[] = [];
+        for (const tabConfig of item.tabs) {
+            if (tabConfig.conditions && tabConfig.conditions.length > 0) {
+                const visible = await this.evaluateConditions(tabConfig.conditions);
+                if (!visible) {
+                    continue;
+                }
+            }
+            visibleTabs.push(tabConfig);
+        }
+        if (visibleTabs.length === 0) {
+            return container;
+        }
+
         // Keep a reference to each tab content element for lazy rendering
         const tabContentElements: HTMLElement[] = [];
         const renderedTabs = new Set<number>();
@@ -442,7 +459,7 @@ export class DisplayRenderer {
             if (renderedTabs.has(index)) return;
             renderedTabs.add(index);
 
-            const tabConfig = item.tabs[index];
+            const tabConfig = visibleTabs[index];
             const tabContent = tabContentElements[index];
             if (!tabConfig || !tabContent || !tabConfig.items) return;
 
@@ -452,8 +469,8 @@ export class DisplayRenderer {
             tabContent.querySelector('.tab-loading-placeholder')?.remove();
         };
 
-        for (let i = 0; i < item.tabs.length; i++) {
-            const tabConfig = item.tabs[i];
+        for (let i = 0; i < visibleTabs.length; i++) {
+            const tabConfig = visibleTabs[i];
             
             const tabHeader = document.createElement("button");
             tabHeader.textContent = tabConfig.name;
@@ -493,13 +510,13 @@ export class DisplayRenderer {
             // so the visible tab is never starved)
             await renderTab(0);
             void (async () => {
-                for (let i = 1; i < item.tabs.length; i++) {
+                for (let i = 1; i < visibleTabs.length; i++) {
                     await new Promise(resolve => setTimeout(resolve, 0));
                     await renderTab(i);
                 }
             })();
         } else {
-            for (let i = 0; i < item.tabs.length; i++) {
+            for (let i = 0; i < visibleTabs.length; i++) {
                 await renderTab(i);
             }
         }
