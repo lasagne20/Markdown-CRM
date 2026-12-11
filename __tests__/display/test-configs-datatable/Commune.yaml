@@ -1,6 +1,10 @@
 className: "Commune"
 classIcon: "building-2"
 
+data:
+  - file: data/elus-mini.json
+    dynamic: false
+
 properties:
   nom:
     type: "NameProperty"

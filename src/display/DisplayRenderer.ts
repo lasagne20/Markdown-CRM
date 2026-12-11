@@ -688,7 +688,15 @@ export class DisplayRenderer {
             const row = document.createElement("tr");
             row.classList.add("crm-data-row");
             for (const column of item.columns || []) {
-                const value = entry[column.propertyName];
+                let value = entry[column.propertyName];
+                // Chemin dans l'entrée (ex. postes[0].poste) : résolu par
+                // PropertyNavigator, comme pour les propriétés des fiches
+                if (value === undefined
+                    && (String(column.propertyName).includes('.') || String(column.propertyName).includes('['))) {
+                    try {
+                        value = await this.propertyNavigator.getNestedProperty(entry, String(column.propertyName));
+                    } catch { value = undefined; }
+                }
                 const td = document.createElement("td");
                 td.textContent = value == null ? '' : String(value);
                 row.appendChild(td);

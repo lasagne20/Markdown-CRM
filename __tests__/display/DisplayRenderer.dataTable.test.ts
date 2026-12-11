@@ -344,4 +344,29 @@ describe('DisplayRenderer - dataTable (entrées de données)', () => {
         });
         expect(el).toBeNull();
     });
+
+    it('colonnes : un chemin dans l entrée (postes[0].poste) est résolu', async () => {
+        // Élus de la commune : data de la classe Commune (elus-mini.json),
+        // le poste vit DANS l'entrée — la cellule lit postes[0].poste
+        mockExistingFiche(null);
+        const elusItem = {
+            type: 'dataTable',
+            title: 'Élus te38',
+            source: { class: 'Commune' },
+            columns: [
+                { name: 'Nom', propertyName: 'nom' },
+                { name: 'Poste', propertyName: 'postes[0].poste' }
+            ]
+        };
+        const el = await renderFor('38110 - Dolomieu', elusItem);
+        expect(el).not.toBeNull();
+
+        const rows = el!.querySelectorAll('.crm-data-row');
+        expect(rows.length).toBe(2);
+        // Tri alphabétique : Claude Dupont avant Jean Martin
+        expect(rows[0].textContent).toContain('Claude Dupont');
+        expect(rows[0].textContent).toContain('Délégué de territoire');
+        expect(rows[1].textContent).toContain('Jean Martin');
+        expect(rows[1].textContent).toContain('Maire');
+    });
 });

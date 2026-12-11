@@ -1,0 +1,16 @@
+[
+  {
+    "nom": "Jean Martin",
+    "parent": "38110 - Dolomieu",
+    "postes": [
+      { "institution": "[[38110 - Dolomieu]]", "poste": "Maire" }
+    ]
+  },
+  {
+    "nom": "Claude Dupont",
+    "parent": "38110 - Dolomieu",
+    "postes": [
+      { "institution": "[[38110 - Dolomieu]]", "poste": "Délégué de territoire" }
+    ]
+  }
+]
