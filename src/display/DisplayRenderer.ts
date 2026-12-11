@@ -788,6 +788,7 @@ export class DisplayRenderer {
                     // Renommage proposé : prérempli avec le nom de la donnée.
                     // Annulé (null) ou texte vide → la fiche garde son nom.
                     // La fiche reste la même : seul son nom change.
+                    let finalFicheName = currentFicheName;
                     if (entryName && entryName !== currentFicheName
                         && typeof this.vault.app.promptText === 'function') {
                         const proposed = await this.vault.app.promptText({
@@ -797,6 +798,7 @@ export class DisplayRenderer {
                         console.log('[Fusionner] renommage proposé :', JSON.stringify(proposed));
                         if (proposed && proposed.trim() && proposed.trim() !== currentFicheName) {
                             const newName = proposed.trim();
+                            finalFicheName = newName;
                             const folderPath = typeof targetFile.getFolderPath === 'function'
                                 ? targetFile.getFolderPath()
                                 : String(targetFile.path || '').substring(0, String(targetFile.path || '').lastIndexOf('/'));
@@ -832,6 +834,25 @@ export class DisplayRenderer {
                     }
                     console.log('[Fusionner] écriture des métadonnées sur', targetFile.path ?? targetFile.getPath?.());
                     await this.vault.app.updateMetadata(targetFile, merged);
+
+                    // Le renommage suivi du déplacement folder-note (~500 ms)
+                    // peut laisser le metadataCache d'Obsidian indexé sur un
+                    // état périmé : une réécriture différée de la fiche (même
+                    // métadonnées, processFrontMatter fusionne) force la
+                    // réindexation du chemin final. Silencieuse : best effort.
+                    const ficheNameForHeal = finalFicheName;
+                    setTimeout(() => {
+                        void (async () => {
+                            try {
+                                const resolved: any = await this.vault.getFromLink(`[[${ficheNameForHeal}]]`);
+                                const healedFile: any = resolved?.getFile?.() ?? resolved;
+                                if (healedFile) {
+                                    const fresh = await this.vault.app.getMetadata(healedFile) || {};
+                                    await this.vault.app.updateMetadata(healedFile, fresh);
+                                }
+                            } catch { /* cache déjà à jour : rien à faire */ }
+                        })();
+                    }, 1200);
 
                     // Feedback visible : combien de champs ont été remplis
                     const filledCount = Object.keys(merged).filter((key) =>
