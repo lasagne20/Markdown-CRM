@@ -243,6 +243,7 @@ Organizes items into clickable tabs to save vertical space.
 | `tabs` | array | ✅ | Array of tab objects |
 | `tabs[].name` | string | ✅ | Tab label |
 | `tabs[].items` | array | ✅ | Items in this tab |
+| `tabs[].conditions` | array | ❌ | Show this tab only when these conditions pass |
 | `className` | string | ❌ | Custom CSS class |
 
 **Best for:**
@@ -250,6 +251,25 @@ Organizes items into clickable tabs to save vertical space.
 - Large number of fields
 - Logical information categories
 - Progressive disclosure
+
+#### Tab-Level Conditions
+
+Each tab can carry its own `conditions` (same syntax as [item conditions](./Condition-System.md)). A tab whose conditions fail is **neither displayed nor rendered** — useful for tabs that only make sense on some records:
+
+```yaml
+- type: tabs
+  tabs:
+    - name: "General"
+      items: [...]
+    - name: "Delegates"
+      conditions:
+        - property: relation
+          type: contains
+          value: partner   # only on partner records
+      items: [...]
+```
+
+Conditions can also be set on the whole `tabs` item to show/hide the entire block.
 
 ### Fold - Collapsible Section
 
@@ -357,14 +377,23 @@ Displays related files in an interactive table with filtering, sorting, and tota
 **Smart Filter Types:**
 
 - `all` (default): All files of the specified class
-- `children`: Files that are children of the current file
+- `children`: Files that are children of the current file. **Subclasses are included**: a table of `class: Organization` also lists records of classes extending it (e.g. `School`, `Library`)
 - `parent`: Parent file of the current file
 - `siblings`: Files at the same level
 - `roots`: Top-level files (no parent)
 
 **Property Conditions:**
 
-Filter table results using full condition syntax. All conditions must match (AND logic).
+Filter table results using full condition syntax (see [Condition-System](./Condition-System.md)). Top-level conditions combine with AND; use `groups` for OR. Paths support array plucking and indexing (`postes.institution`, `postes[0].institution`), and the `current` keyword matches links to the displayed record:
+
+```yaml
+source:
+  class: Person
+  conditions:
+    - property: postes.institution
+      type: contains
+      value: current   # persons holding a post at this record
+```
 
 ```yaml
 source:
@@ -372,31 +401,22 @@ source:
   smartFilter: children
   conditions:
     # Simple equality check
-    - conditionType: PropertyCondition
-      property: status
-      operator: equals
+    - property: status
+      type: equals
       value: "Active"
-    
+
     # Check if value is in array
-    - conditionType: PropertyCondition
-      property: type
-      operator: equalsAny
+    - property: type
+      type: equalsAny
       values: ["Client", "Partner"]
-    
-    # Boolean check
-    - conditionType: PropertyCondition
-      property: verified
-      operator: equals
-      value: true
-    
+
     # Numeric comparison
-    - conditionType: PropertyCondition
-      property: score
-      operator: greaterThan
+    - property: score
+      type: greaterThan
       value: 80
 ```
 
-**Available Operators:**
+**Available Condition Types:**
 
 - `equals`: Property equals value
 - `notEquals`: Property does not equal value

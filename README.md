@@ -8,7 +8,7 @@
 
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.0-blue.svg)](https://www.typescriptlang.org/)
-[![Tests](https://img.shields.io/badge/tests-1081%20passing-brightgreen.svg)](/__tests__)
+[![Tests](https://img.shields.io/badge/tests-2656%20passing-brightgreen.svg)](/__tests__)
 [![Coverage](https://img.shields.io/badge/coverage-95%25-brightgreen.svg)](coverage)
 
 [Features](#features) • [Why Markdown CRM?](#why-markdown-crm) • [Getting Started](#getting-started) • [Documentation](#documentation) • [Contributing](#contributing)
@@ -18,6 +18,15 @@
 ---
 
 ## 📢 Latest Updates
+
+### ✨ Recent
+
+- **📋 Data Tables** - Render JSON data entries without files, with create-on-demand and merge buttons ([docs](docs/DataTable.md))
+- **🕐 Timeline Widget** - Chronological journals merging entries from related records, including read-only derived rows ([docs](docs/Timeline-Widget.md))
+- **🗂️ Filing System** - Automatic folder-note sorting, multiple parents, and parent materialization from class data ([docs](docs/Filing-System.md))
+- **🎛️ Per-Tab Conditions** - Show or hide individual tabs based on record conditions
+- **🔍 Advanced Conditions** - Array plucking (`postes.institution`), array indexing (`postes[0].institution`), AND/OR groups and the `current` keyword
+- **🧬 Subclass Tables** - `smartFilter: children` tables accept subclasses of the configured class
 
 ### ✨ December 2025
 

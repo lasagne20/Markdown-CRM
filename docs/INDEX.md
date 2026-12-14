@@ -44,6 +44,11 @@ Welcome to the Markdown CRM documentation! This index provides an overview of al
 - **[Process System](./Process-System.md)** - Automated actions based on triggers and conditions
 - **[Quick Reference: Static Properties](./QUICK-REFERENCE-Static-Properties.md)** - Quick snippets and examples
 
+### Display Widgets
+- **[Data Tables](./DataTable.md)** - JSON data entries without files, create-on-demand
+- **[Timeline Widget](./Timeline-Widget.md)** - Chronological journals with merged sources
+- **[Filing System](./Filing-System.md)** - Parents, folders, automatic sorting and parent materialization
+
 ---
 
 ## 🆕 Latest Updates

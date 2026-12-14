@@ -32,6 +32,57 @@ Standard conditions that evaluate properties of an instance:
 - **isEmpty**: Property value is empty (null, undefined, empty string, or empty array)
 - **isNotEmpty**: Property value is not empty
 
+### Property Paths in Conditions
+
+The `property` field supports paths, not just flat property names:
+
+- **Nested paths** (`suivie.date`): navigates into `ObjectProperty` entries. On a list, the sub-value of every entry is collected and the condition applies to the resulting array.
+- **Array plucking** (`postes.institution`): collects the sub-property from every item of an array — every post's institution is tested, so `contains` matches if **any** post references the value.
+- **Array indexing** (`postes[0].institution`): targets one specific item — the first post's institution only. Same syntax as table columns.
+
+```yaml
+# Delegates only: has a post here...
+- property: postes.institution
+  type: contains
+  value: current
+# ...but their FIRST post is elsewhere (their home commune)
+- property: postes[0].institution
+  type: notEquals
+  value: current
+```
+
+An out-of-range index resolves to `null` (no crash): `notEquals` then passes, `equals`/`contains` fail.
+
+### The `current` Keyword
+
+The value `current` (or `$current`) refers to the record being displayed:
+
+- On **link values** (`"[[Some Record]]"`), it matches links pointing to the current record — short links, full paths and aliases are all handled.
+- On **plain text values**, it compares against the record's name literally.
+- Combined with array plucking, `postes.institution contains current` means "holds a post at this record".
+
+### Condition Groups (AND / OR / NOT)
+
+Top-level condition lists combine with **AND**. For OR logic and negation, use `groups` and `not`:
+
+```yaml
+source:
+  class: Action
+  groups:
+    - operator: OR
+      conditions:
+        - property: clients
+          type: contains
+          value: current
+        - property: financeurs
+          type: contains
+          value: current
+```
+
+- Each group has its own `operator` (`AND` default, `OR`), `conditions` and optional `not`.
+- Individual conditions also accept `not: true`.
+
+
 ### Date Condition Values
 
 For date properties (`DateProperty`, `RangeDateProperty`), condition values can be:
