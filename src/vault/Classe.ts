@@ -496,7 +496,6 @@ export class Classe {
                         if (!entry) {
                             continue;
                         }
-                        console.log(`[Parent] Matérialisation de "${linkName}" depuis les data ${className} (parent via ${propName})`);
                         await factory.createInstanceFromDataObject(className, entry, this.vault);
                         // Re-résoudre le lien : la fiche doit exister désormais
                         const classe = await this.vault.getFromLink(`[[${linkName}]]`);

@@ -491,7 +491,6 @@ export class DisplayRenderer {
                 const placeholder = document.createElement("div");
                 placeholder.className = "tab-loading-placeholder";
                 placeholder.textContent = "Chargement...";
-                placeholder.style.cssText = "color: var(--text-muted, #888); font-style: italic; padding: 12px;";
                 tabContent.appendChild(placeholder);
             }
             tabContents.appendChild(tabContent);
@@ -801,13 +800,10 @@ export class DisplayRenderer {
                         name: child.getName?.() ?? String(child),
                         file: child.getFile?.()
                     }));
-                    console.log('[Fusionner] ouverture du picker, cibles :', choices.map((c: any) => c.name));
                     const selected: any = await this.vault.app.selectFromList(choices, {
                         multiple: false,
                         title: `Fusionner « ${entryName} » dans quelle fiche ? (les champs vides seront remplis)`
                     });
-                    console.log('[Fusionner] sélection :', selected?.name ?? selected,
-                        '— fichier :', selected?.file?.getPath?.() ?? selected?.file?.path ?? 'aucun');
                     // Annulé (picker fermé sans choix) : sortie discrète
                     if (!selected || (!selected.name && typeof selected !== 'string')) {
                         mergeButton.disabled = false;
@@ -848,7 +844,6 @@ export class DisplayRenderer {
                             title: `Renommer « ${currentFicheName} » en ? (vide = garder le nom actuel)`,
                             value: entryName
                         });
-                        console.log('[Fusionner] renommage proposé :', JSON.stringify(proposed));
                         if (proposed && proposed.trim() && proposed.trim() !== currentFicheName) {
                             const newName = proposed.trim();
                             finalFicheName = newName;
@@ -885,7 +880,6 @@ export class DisplayRenderer {
                     if (!marker.includes(entryName)) {
                         merged['dataMerged'] = [...marker, entryName];
                     }
-                    console.log('[Fusionner] écriture des métadonnées sur', targetFile.path ?? targetFile.getPath?.());
                     await this.vault.app.updateMetadata(targetFile, merged);
 
                     // Le renommage suivi du déplacement folder-note (~500 ms)
@@ -1596,7 +1590,7 @@ export class DisplayRenderer {
             if (item.title) {
                 const title = document.createElement('h3');
                 title.textContent = item.title;
-                title.style.marginBottom = '10px';
+                title.classList.add('container-section-title');
                 container.appendChild(title);
             }
             
@@ -1608,9 +1602,8 @@ export class DisplayRenderer {
             
             // Return error placeholder
             const errorDiv = document.createElement('div');
-            errorDiv.className = 'crm-number-display-error';
+            errorDiv.className = 'crm-number-display-error crm-display-error';
             errorDiv.textContent = 'Error loading number display';
-            errorDiv.style.cssText = 'color: var(--text-error); padding: 10px; border: 1px solid var(--text-error); border-radius: 4px;';
             return errorDiv;
         }
     }
@@ -1642,18 +1635,8 @@ export class DisplayRenderer {
             // Create loading placeholder
             const placeholder = document.createElement('div');
             placeholder.className = 'map-loading-placeholder';
-            placeholder.style.cssText = `
-                height: ${item.height || '500px'};
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                background: #f5f5f5;
-                border: 1px solid #ddd;
-                border-radius: 4px;
-                color: #666;
-                font-size: 14px;
-            `;
-            placeholder.innerHTML = '🗺️ Chargement de la carte...';
+            placeholder.style.height = item.height || '500px';
+            placeholder.textContent = '🗺️ Chargement de la carte...';
             container.appendChild(placeholder);
             
             // Load map asynchronously
@@ -1680,8 +1663,8 @@ export class DisplayRenderer {
                     }
                 } catch (error) {
                     console.error('Error loading map:', error);
-                    placeholder.innerHTML = '❌ Erreur lors du chargement de la carte';
-                    placeholder.style.color = 'var(--text-error)';
+                    placeholder.textContent = '❌ Erreur lors du chargement de la carte';
+                    placeholder.classList.add('crm-map-error');
                 }
             }, 100);
             
@@ -1691,9 +1674,8 @@ export class DisplayRenderer {
             console.error('Error rendering map display:', error);
             
             const errorDiv = document.createElement('div');
-            errorDiv.className = 'crm-map-display-error';
+            errorDiv.className = 'crm-map-display-error crm-display-error';
             errorDiv.textContent = 'Error loading map display';
-            errorDiv.style.cssText = 'color: var(--text-error); padding: 10px; border: 1px solid var(--text-error); border-radius: 4px;';
             return errorDiv;
         }
     }

@@ -210,7 +210,7 @@ export class TimelineDisplay {
         container.classList.add('metadata-timeline-container');
 
         const tableWrapper = document.createElement('div');
-        tableWrapper.style.position = 'relative';
+        tableWrapper.classList.add('crm-timeline-wrapper');
         container.appendChild(tableWrapper);
 
         const table = document.createElement('table');
@@ -451,9 +451,7 @@ export class TimelineDisplay {
                     }
                 }
         );
-        addButton.style.position = 'absolute';
-        addButton.style.top = '0';
-        addButton.style.right = '0';
+        addButton.classList.add('crm-timeline-add-button');
         tableWrapper.appendChild(addButton);
 
         // Fusion chronologique : les entrées sans date restent en fin

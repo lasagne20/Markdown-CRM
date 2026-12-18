@@ -421,7 +421,7 @@ describe('NumberDisplay with Sources', () => {
             const result = await (renderer as any).renderNumber(numberItem);
             
             expect(result).toBeTruthy();
-            expect(result?.className).toBe('crm-number-display-error');
+            expect(result?.className).toContain('crm-number-display-error');
             expect(result?.textContent).toBe('Error loading number display');
         });
 
