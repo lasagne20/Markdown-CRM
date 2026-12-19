@@ -54,7 +54,7 @@ Welcome to the Markdown CRM documentation! This index provides an overview of al
 ## 🆕 Latest Updates
 
 ### November 2025 Release
-- **[Release Notes](../RELEASE-NOTES.md)** - What's new in this release
+- **[Changelog](../CHANGELOG.md)** - What's new in this release
 - **[Migration Guide](../MIGRATION-GUIDE.md)** - How to upgrade
 - **[Test Fixes & Improvements](./Test-Fixes-Nov-2025.md)** - Detailed technical changelog
 - **[Changelog](../CHANGELOG.md)** - Complete version history
@@ -79,7 +79,7 @@ Welcome to the Markdown CRM documentation! This index provides an overview of al
 ### Maintenance
 - [Migration Guide](../MIGRATION-GUIDE.md) - Upgrade instructions
 - [Changelog](../CHANGELOG.md) - Version history
-- [Release Notes](../RELEASE-NOTES.md) - Release summaries
+- [Changelog](../CHANGELOG.md) - Release summaries
 
 ---
 
@@ -88,7 +88,7 @@ Welcome to the Markdown CRM documentation! This index provides an overview of al
 ### I'm a Product Owner / Decision Maker
 **Start here:**
 1. [Why Markdown CRM?](./Why-Markdown-CRM.md) - Understand the value proposition
-2. [Release Notes](../RELEASE-NOTES.md) - See what's new
+2. [Changelog](../CHANGELOG.md) - See what's new
 3. [Installation Guide](./Installation.md) - Try it out
 
 **Key metrics:**
@@ -162,7 +162,7 @@ Welcome to the Markdown CRM documentation! This index provides an overview of al
 - [Architecture Reference](./Architecture.md)
 
 #### Release Information
-- [Release Notes](../RELEASE-NOTES.md)
+- [Changelog](../CHANGELOG.md)
 - [Changelog](../CHANGELOG.md)
 - [Test Fixes](./Test-Fixes-Nov-2025.md)
 
@@ -183,7 +183,7 @@ Welcome to the Markdown CRM documentation! This index provides an overview of al
 
 ### Common Questions
 - **What is Markdown CRM?**: [Why Markdown CRM?](./Why-Markdown-CRM.md)
-- **What's new?**: [Release Notes](../RELEASE-NOTES.md)
+- **What's new?**: [Changelog](../CHANGELOG.md)
 - **How to create files interactively?**: [Populate Feature](./Populate-Feature.md)
 - **How to make fields read-only?**: [Static Properties](./Static-Properties.md)
 - **What properties are available?**: [Property Types](./Property-Types.md)
@@ -219,7 +219,7 @@ docs/
 Root:
 ├── README.md                             # Project overview
 ├── CHANGELOG.md                          # Version history
-├── RELEASE-NOTES.md                      # Release summary
+├── CHANGELOG.md                          # Changelog
 └── MIGRATION-GUIDE.md                    # Upgrade guide
 ```
 
