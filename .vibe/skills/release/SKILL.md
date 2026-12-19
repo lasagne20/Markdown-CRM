@@ -10,7 +10,7 @@ Processus complet de publication d'une version du plugin **obsidian-CRM** (repo 
 
 Dossier du plugin :
 ```
-C:\Users\leodu\Documents\1 - Pro\Test plugin obsidian\.obsidian\plugins\obsidian-CRM
+C:\Users\leodu\Documents\1 - Pro\Test plugin obsidian\.obsidian\plugins\markdown-crm
 ```
 
 ## Prérequis
@@ -24,7 +24,7 @@ C:\Users\leodu\Documents\1 - Pro\Test plugin obsidian\.obsidian\plugins\obsidian
 ### 1. Bump de version
 
 ```bash
-cd "C:\Users\leodu\Documents\1 - Pro\Test plugin obsidian\.obsidian\plugins\obsidian-CRM"
+cd "C:\Users\leodu\Documents\1 - Pro\Test plugin obsidian\.obsidian\plugins\markdown-crm"
 npm version <X.Y.Z> --no-git-tag-version
 npm run version   # met à jour manifest.json + versions.json via version-bump.mjs
 ```

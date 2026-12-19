@@ -5,7 +5,7 @@
 Ce projet est une bibliothèque (`markdown-crm` sur GitHub : lasagne20/Markdown-CRM) consommée par le plugin Obsidian `obsidian-CRM` situé dans :
 
 ```
-C:\Users\leodu\Documents\1 - Pro\Test plugin obsidian\.obsidian\plugins\obsidian-CRM
+C:\Users\leodu\Documents\1 - Pro\Test plugin obsidian\.obsidian\plugins\markdown-crm
 ```
 
 À la fin de chaque intervention qui modifie l'interface du plugin (affichage, propriétés, modales, display, styles), après validation des tests :
@@ -13,7 +13,7 @@ C:\Users\leodu\Documents\1 - Pro\Test plugin obsidian\.obsidian\plugins\obsidian
 1. Les tests Jest passent : `npm test`
 2. `npx tsc --noEmit` ne rapporte pas de nouvelle erreur sur les fichiers modifiés
 3. Committer et pousser sur `origin/main` (demander l'autorisation utilisateur pour chaque push)
-4. Lancer dans le dossier du plugin obsidian-CRM :
+4. Lancer dans le dossier du plugin markdown-crm :
 
 ```
 npm update markdown-CRM --force && npm run build

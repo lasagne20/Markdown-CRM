@@ -30,7 +30,7 @@ git push origin main   # demander l'autorisation utilisateur à chaque fois
 Dans le dossier du plugin Obsidian :
 
 ```
-C:\Users\leodu\Documents\1 - Pro\Test plugin obsidian\.obsidian\plugins\obsidian-CRM
+C:\Users\leodu\Documents\1 - Pro\Test plugin obsidian\.obsidian\plugins\markdown-crm
 ```
 
 exécuter :
