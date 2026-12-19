@@ -55,10 +55,12 @@ cp CHANGELOG.md release/CHANGELOG.md
 
 ### 4. Commit et tag
 
+⚠️ **Le tag n'a PAS de préfixe « v »** (`1.1.3`, pas `v1.1.3`) : le store communautaire Obsidian fait correspondre le tag de la release avec la version du manifest.json et rejette un préfixe « v ».
+
 ```bash
 git add -A
 git commit -m "<type>: <résumé> (v<X.Y.Z>)"
-git tag -a v<X.Y.Z> -m "v<X.Y.Z>: <résumé>"
+git tag -a <X.Y.Z> -m "<X.Y.Z>: <résumé>"
 ```
 
 ### 5. Push (demander l'autorisation utilisateur)
