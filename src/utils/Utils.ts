@@ -80,15 +80,18 @@ export function jsonValuesEqual(a: any, b: any): boolean {
 }
 
 /**
- * Dictionnaire des valeurs par défaut nommées, résolues depuis les réglages
- * du vault. Étend le motif historique "personalName".
+ * Named default values, resolved from the vault settings.
  *
- *   personalName      -> nom brut (ex: "Léo")
- *   defaultCommercial -> wikilink du commercial par défaut (ex: "[[Léo]]")
- *   defaultAnimateur  -> wikilink de l'animateur par défaut
+ *   personalName       -> raw name (e.g. "Léo")
+ *   default<ClassName> -> wikilink of the default file for that class,
+ *                         e.g. "defaultCommercial" -> "[[Léo]]"
  *
- * Toute autre valeur est retournée inchangée (valeur littérale).
- * Un réglage absent donne undefined (jamais le nom du réglage en littéral).
+ * Class defaults come from settings.defaultByClass (a map className -> file
+ * name). The legacy flat fields (defaultCommercial / defaultAnimateur) are
+ * read as a fallback so existing integrations keep working.
+ *
+ * Any other value is returned unchanged (literal value).
+ * A missing setting resolves to undefined (never the literal setting name).
  */
 export function resolveNamedDefaultValue(vault: any, value: any): any {
     if (typeof value !== 'string') {
@@ -97,12 +100,15 @@ export function resolveNamedDefaultValue(vault: any, value: any): any {
     if (value === 'personalName') {
         return vault?.getPersonalName?.() ?? vault?.settings?.personalName;
     }
-    if (value === 'defaultCommercial') {
-        const name = vault?.settings?.defaultCommercial;
-        return name ? `[[${name}]]` : undefined;
-    }
-    if (value === 'defaultAnimateur') {
-        const name = vault?.settings?.defaultAnimateur;
+    const match = value.match(/^default([A-Z][A-Za-z0-9]*)$/);
+    if (match) {
+        const className = match[1];
+        const byClass = vault?.settings?.defaultByClass;
+        let name: string | undefined = byClass?.[className];
+        if (name === undefined) {
+            // Legacy fallback: flat field named after the whole setting
+            name = (vault?.settings as any)?.[value];
+        }
         return name ? `[[${name}]]` : undefined;
     }
     return value;

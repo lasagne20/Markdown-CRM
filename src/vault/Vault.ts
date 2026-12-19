@@ -12,9 +12,11 @@ export interface Settings {
   templateFolder: string;
   personalName : string;
   configPath?: string; // Path to YAML configuration files
-  // Valeurs par défaut nommées (cf resolveNamedDefaultValue) :
-  // commercial / animateur par défaut, utilisés par les champs configurés
-  // avec default: "defaultCommercial" / "defaultAnimateur"
+  // Named default values (cf resolveNamedDefaultValue): one entry per
+  // class, used by properties configured with default: "default<ClassName>"
+  // (e.g. "defaultCommercial"). Legacy flat fields (defaultCommercial /
+  // defaultAnimateur) are still read as a fallback.
+  defaultByClass?: { [className: string]: string };
   defaultCommercial?: string;
   defaultAnimateur?: string;
 }

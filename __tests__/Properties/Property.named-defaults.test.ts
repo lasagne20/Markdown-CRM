@@ -123,4 +123,48 @@ describe('Valeurs par défaut nommées (defaultCommercial / defaultAnimateur)', 
             expect(values.animateur).toBe('[[Christian Masnada]]');
         });
     });
+
+    describe('defaultByClass (mécanisme générique par classe)', () => {
+        beforeEach(() => {
+            vault.settings.defaultByClass = {
+                Commercial: 'Aymeric De Valon',
+                Animateur: 'Christian Masnada',
+                Officer: 'Tom Weaver'
+            };
+        });
+
+        test('default: "defaultOfficer" -> wikilink depuis defaultByClass', () => {
+            const prop = new FileProperty('officer', vault, ['Officer'], { defaultValue: 'defaultOfficer' });
+            expect(prop.getDefaultValue()).toBe('[[Tom Weaver]]');
+        });
+
+        test('defaultByClass prime sur le champ legacy plat', () => {
+            vault.settings.defaultCommercial = 'Autre Nom';
+            const prop = new FileProperty('commercial', vault, ['Commercial'], { defaultValue: 'defaultCommercial' });
+            expect(prop.getDefaultValue()).toBe('[[Aymeric De Valon]]');
+        });
+
+        test('legacy plat toujours lu quand defaultByClass ne couvre pas la classe', () => {
+            vault.settings.defaultByClass = { Officer: 'Tom Weaver' };
+            const prop = new FileProperty('commercial', vault, ['Commercial'], { defaultValue: 'defaultCommercial' });
+            expect(prop.getDefaultValue()).toBe('[[Aymeric De Valon]]');
+        });
+
+        test('classe absente des réglages -> valeur vide', () => {
+            const prop = new FileProperty('maire', vault, ['Maire'], { defaultValue: 'defaultMaire' });
+            expect(prop.getDefaultValue()).toBe('');
+        });
+
+        test('resolveNamedDefaultValue : PopulateManager avec defaultByClass', async () => {
+            const manager = new PopulateManager(vault);
+            const classConfig = {
+                properties: {
+                    officer: { type: 'FileProperty', defaultValue: 'defaultOfficer' }
+                }
+            } as any;
+
+            const values = await manager.mergeWithDefaults(classConfig, {});
+            expect(values.officer).toBe('[[Tom Weaver]]');
+        });
+    });
 });
