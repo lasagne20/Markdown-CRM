@@ -63,6 +63,10 @@ git commit -m "<type>: <résumé> (v<X.Y.Z>)"
 git tag -a <X.Y.Z> -m "<X.Y.Z>: <résumé>"
 ```
 
+### 4 bis. VALIDATION UTILISATEUR (obligatoire)
+
+**Avant de pousser le tag et de créer la release : présenter l'état à l'utilisateur et attendre son feu vert explicite.** Préparer tout (bump, changelog, build, assets release/), puis demander. Ne jamais pousser ni créer la release de sa propre initiative.
+
 ### 5. Push (demander l'autorisation utilisateur)
 
 ```bash
