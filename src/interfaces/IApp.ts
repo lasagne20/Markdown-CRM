@@ -106,6 +106,7 @@ export interface IApp {
             hint?: string;
             classeArgs?: any;
             validationFunction?: (instance: any) => Promise<boolean>;
+            defaultValue?: string;
         }
     ): Promise<any>;
     selectClasse(vault: any, classes: string[], options: any): Promise<any>;

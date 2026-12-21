@@ -1,17 +1,22 @@
 import { PopulateManager } from '../../src/Config/PopulateManager';
-import { ClassConfig } from '../../src/Config/interfaces';
+import { ClassConfig, PopulateConfig } from '../../src/Config/interfaces';
 import { Vault } from '../../src/vault/Vault';
 import { mockApp } from '../utils/mocks';
 
 /**
- * Contextual creation: populate entries marked `context: current` are
- * pre-filled from the note the creation command was invoked from. The
- * prompt is skipped when the current note's class is accepted by the
- * property; otherwise the normal prompt (and its fallback) applies.
+ * Contextual creation: populate entries marked `context` resolve against
+ * the note the creation command was invoked from.
+ * - mode 'auto': the value is pre-filled from the current note and the
+ *   prompt skipped
+ * - mode 'current': the prompt stays open, pre-filled with the current
+ *   note (selectFile receives defaultValue)
+ * In both modes the chain (entry, then fallback links) is walked and the
+ * first link accepting the context's class wins.
  */
-describe('PopulateManager - context: current', () => {
+describe('PopulateManager - context', () => {
     let populateManager: PopulateManager;
     let vault: Vault;
+    let selectFile: jest.Mock;
 
     /** Class config of a "Tache" whose parent link is the property `projet` */
     const tacheConfig: ClassConfig = {
@@ -28,13 +33,11 @@ describe('PopulateManager - context: current', () => {
                 title: 'Titre'
             }
         },
-        populate: [
-            { property: 'projet', title: 'Choisir le projet', context: 'current' }
-        ]
+        populate: []
     };
 
-    /** Class config of a "Personne" whose link is an ObjectProperty `postes` */
-    const personneConfig: ClassConfig = {
+    /** Personne-like config: `postes` (ObjectProperty) with a `lieu` fallback */
+    const chainedConfig: ClassConfig = {
         className: 'Personne',
         classIcon: 'user',
         properties: {
@@ -47,32 +50,44 @@ describe('PopulateManager - context: current', () => {
                         title: 'Institution',
                         classes: ['Institution']
                     },
-                    role: {
+                    poste: {
                         type: 'TextProperty',
-                        title: 'Role',
+                        title: 'Poste',
                         defaultValue: 'Membre'
                     }
                 }
+            },
+            lieu: {
+                type: 'FileProperty',
+                title: 'Lieu',
+                classes: ['Lieu']
             }
         },
-        populate: [
-            { property: 'postes', title: 'Choisir une institution', context: 'current' }
-        ]
+        populate: []
     };
 
     /** Fake class instance of the current note */
-    function contextInstance(className: string, link: string): any {
+    function contextInstance(className: string, name: string): any {
         return {
             constructor: { name: className },
-            getFile: () => ({ getLink: () => link })
+            getFile: () => ({
+                getName: (md: boolean) => (md ? `${name}.md` : name),
+                getLink: () => `[[Path/${name}|${name}]]`
+            })
         };
+    }
+
+    function populateWith(context: PopulateConfig[], instance?: any, existing?: { [key: string]: any }) {
+        return populateManager.populateProperties(
+            { ...tacheConfig, populate: context },
+            existing || {},
+            instance
+        );
     }
 
     beforeEach(() => {
         vault = new Vault(mockApp(), { vaultPath: './test-vault' } as any);
         populateManager = new PopulateManager(vault);
-        // Accepted classes are resolved through the vault (config folder
-        // scan is out of scope here)
         // Accepted classes are resolved through the vault (config folder
         // scan is out of scope here). Base classes are always accepted;
         // SousProjet extends Projet.
@@ -86,233 +101,204 @@ describe('PopulateManager - context: current', () => {
                 return extended;
             }
         );
-    });
-
-    it('pre-fills the link from the current note and skips the prompt', async () => {
-        const selectFile = jest.fn();
+        selectFile = jest.fn().mockResolvedValue({ getLink: () => '[[Choisi|Choisi]]' });
         (vault as any).app.selectFile = selectFile;
-
-        const values = await populateManager.populateProperties(
-            tacheConfig,
-            {},
-            contextInstance('Projet', '[[Projets/Mon projet|Mon projet]]')
-        );
-
-        expect(values).toEqual({
-            projet: '[[Projets/Mon projet|Mon projet]]'
-        });
-        expect(selectFile).not.toHaveBeenCalled();
     });
 
-    it('keeps the normal prompt when there is no context', async () => {
-        (vault as any).app.selectFile = jest.fn().mockResolvedValue({
-            getLink: () => '[[Autre projet|Autre projet]]'
+    describe("mode 'auto' (pre-fill, prompt skipped)", () => {
+        it('pre-fills the link from the current note and skips the prompt', async () => {
+            const values = await populateWith(
+                [{ property: 'projet', title: 'Choisir le projet', context: 'auto' }],
+                contextInstance('Projet', 'Mon projet')
+            );
+
+            expect(values).toEqual({ projet: '[[Path/Mon projet|Mon projet]]' });
+            expect(selectFile).not.toHaveBeenCalled();
         });
 
-        const values = await populateManager.populateProperties(tacheConfig, {});
-
-        expect(values).toEqual({
-            projet: '[[Autre projet|Autre projet]]'
-        });
-    });
-
-    it('keeps the normal prompt when the context class is not accepted', async () => {
-        const selectFile = jest.fn().mockResolvedValue({
-            getLink: () => '[[Autre projet|Autre projet]]'
-        });
-        (vault as any).app.selectFile = selectFile;
-
-        const values = await populateManager.populateProperties(
-            tacheConfig,
-            {},
-            contextInstance('Lieu', '[[Lieux/Paris|Paris]]')
-        );
-
-        expect(values).toEqual({
-            projet: '[[Autre projet|Autre projet]]'
-        });
-        expect(selectFile).toHaveBeenCalled();
-    });
-
-    it('accepts a class extending a configured class (extended classes)', async () => {
-        (vault as any).app.selectFile = jest.fn();
-
-        const values = await populateManager.populateProperties(
-            tacheConfig,
-            {},
-            contextInstance('SousProjet', '[[Projets/Sous projet|Sous projet]]')
-        );
-
-        expect(values).toEqual({
-            projet: '[[Projets/Sous projet|Sous projet]]'
-        });
-        expect((vault as any).app.selectFile).not.toHaveBeenCalled();
-    });
-
-    it('pre-fills an ObjectProperty entry (first direct FileProperty gets the link)', async () => {
-        (vault as any).app.selectFile = jest.fn();
-
-        const values = await populateManager.populateProperties(
-            personneConfig,
-            {},
-            contextInstance('Institution', '[[Institutions/Ecole A|Ecole A]]')
-        );
-
-        expect(values).toEqual({
-            postes: [
-                {
-                    institution: '[[Institutions/Ecole A|Ecole A]]',
-                    role: 'Membre'
-                }
-            ]
-        });
-        expect((vault as any).app.selectFile).not.toHaveBeenCalled();
-    });
-
-    it('explicitly provided properties suppress both the prompt and the context', async () => {
-        const selectFile = jest.fn();
-        (vault as any).app.selectFile = selectFile;
-
-        const values = await populateManager.populateProperties(
-            tacheConfig,
-            { projet: '[[Explicite|Explicite]]' },
-            contextInstance('Projet', '[[Projets/Mon projet|Mon projet]]')
-        );
-
-        // Explicit properties are merged by the caller (createFile) after
-        // populate: here populate resolves nothing, and neither the prompt
-        // nor the context may override the explicit value
-        expect(values).toEqual({});
-        expect(selectFile).not.toHaveBeenCalled();
-    });
-
-    it('ignores entries without context: current (backward compatibility)', async () => {
-        const config: ClassConfig = {
-            ...tacheConfig,
-            populate: [
-                { property: 'projet', title: 'Choisir le projet' }
-            ]
-        };
-        const selectFile = jest.fn().mockResolvedValue({
-            getLink: () => '[[Autre projet|Autre projet]]'
-        });
-        (vault as any).app.selectFile = selectFile;
-
-        const values = await populateManager.populateProperties(
-            config,
-            {},
-            contextInstance('Projet', '[[Projets/Mon projet|Mon projet]]')
-        );
-
-        expect(values).toEqual({
-            projet: '[[Autre projet|Autre projet]]'
-        });
-        expect(selectFile).toHaveBeenCalled();
-    });
-
-    describe('fallback chain', () => {
-        /**
-         * Personne-like config: `postes` (ObjectProperty accepting
-         * Institution only) with a `lieu` fallback (FileProperty accepting
-         * Lieu), both links marked context: current
-         */
-        const chainedConfig: ClassConfig = {
-            className: 'Personne',
-            classIcon: 'user',
-            properties: {
-                postes: {
-                    type: 'ObjectProperty',
-                    title: 'Postes',
-                    properties: {
-                        institution: {
-                            type: 'FileProperty',
-                            title: 'Institution',
-                            classes: ['Institution']
-                        },
-                        poste: {
-                            type: 'TextProperty',
-                            title: 'Poste'
-                        }
-                    }
-                },
-                lieu: {
-                    type: 'FileProperty',
-                    title: 'Lieu',
-                    classes: ['Lieu']
-                }
-            },
-            populate: [
-                {
-                    property: 'postes',
-                    title: 'Choisir une institution',
-                    context: 'current',
-                    fallback: {
-                        property: 'lieu',
-                        title: 'Choisir un lieu',
-                        context: 'current'
-                    }
-                }
-            ]
-        };
-
-        it('pre-fills the main link when the context matches it', async () => {
-            (vault as any).app.selectFile = jest.fn();
-
+        it('pre-fills an ObjectProperty entry (first direct FileProperty gets the link)', async () => {
             const values = await populateManager.populateProperties(
-                chainedConfig,
+                {
+                    ...chainedConfig,
+                    populate: [{ property: 'postes', title: 'Choisir une institution', context: 'auto' }]
+                },
                 {},
-                contextInstance('Institution', '[[Institutions/Ecole A|Ecole A]]')
+                contextInstance('Institution', 'Ecole A')
             );
 
             expect(values).toEqual({
                 postes: [
                     {
-                        institution: '[[Institutions/Ecole A|Ecole A]]',
-                        poste: ''
+                        institution: '[[Path/Ecole A|Ecole A]]',
+                        poste: 'Membre'
                     }
                 ]
             });
-            expect((vault as any).app.selectFile).not.toHaveBeenCalled();
+            expect(selectFile).not.toHaveBeenCalled();
+        });
+
+        it('accepts a class extending a configured class (extended classes)', async () => {
+            const values = await populateWith(
+                [{ property: 'projet', title: 'Choisir le projet', context: 'auto' }],
+                contextInstance('SousProjet', 'Sous projet')
+            );
+
+            expect(values).toEqual({ projet: '[[Path/Sous projet|Sous projet]]' });
+            expect(selectFile).not.toHaveBeenCalled();
+        });
+
+        it('keeps the normal prompt when the context class is not accepted', async () => {
+            const values = await populateWith(
+                [{ property: 'projet', title: 'Choisir le projet', context: 'auto' }],
+                contextInstance('Lieu', 'Paris')
+            );
+
+            expect(values).toEqual({ projet: '[[Choisi|Choisi]]' });
+            expect(selectFile).toHaveBeenCalled();
+            expect(selectFile.mock.calls[0][2].defaultValue).toBeUndefined();
         });
 
         it('pre-fills the fallback link when the context matches only the fallback', async () => {
-            (vault as any).app.selectFile = jest.fn();
-
             const values = await populateManager.populateProperties(
-                chainedConfig,
+                {
+                    ...chainedConfig,
+                    populate: [{
+                        property: 'postes',
+                        title: 'Choisir une institution',
+                        context: 'auto',
+                        fallback: {
+                            property: 'lieu',
+                            title: 'Choisir un lieu',
+                            context: 'auto'
+                        }
+                    }]
+                },
                 {},
-                contextInstance('Lieu', '[[Lieux/Paris|Paris]]')
+                contextInstance('Lieu', 'Paris')
             );
 
-            expect(values).toEqual({
-                lieu: '[[Lieux/Paris|Paris]]'
-            });
+            expect(values).toEqual({ lieu: '[[Path/Paris|Paris]]' });
             // The whole postes chain is skipped: the fallback was
             // resolved from the context, no prompt may remain
-            expect((vault as any).app.selectFile).not.toHaveBeenCalled();
+            expect(selectFile).not.toHaveBeenCalled();
         });
+    });
 
-        it('keeps the normal prompts when the context matches no link of the chain', async () => {
-            const selectFile = jest.fn().mockResolvedValue({
-                getLink: () => '[[Institutions/Ecole B|Ecole B]]'
-            });
-            (vault as any).app.selectFile = selectFile;
-
-            const values = await populateManager.populateProperties(
-                chainedConfig,
-                {},
-                contextInstance('Action', '[[Actions/Truc|Truc]]')
+    describe("mode 'current' (prompt pre-filled with the current note)", () => {
+        it('opens the prompt with the current note as default value', async () => {
+            const values = await populateWith(
+                [{ property: 'projet', title: 'Choisir le projet', context: 'current' }],
+                contextInstance('Projet', 'Mon projet')
             );
 
+            // The prompt ran (user could change the selection): the
+            // value comes from selectFile, not from the context
+            expect(values).toEqual({ projet: '[[Choisi|Choisi]]' });
+            expect(selectFile).toHaveBeenCalledTimes(1);
+            expect(selectFile.mock.calls[0][2]).toEqual(
+                expect.objectContaining({ defaultValue: 'Mon projet' })
+            );
+        });
+
+        it('passes the default down to the ObjectProperty prompt', async () => {
+            const values = await populateManager.populateProperties(
+                {
+                    ...chainedConfig,
+                    populate: [{ property: 'postes', title: 'Choisir une institution', context: 'current' }]
+                },
+                {},
+                contextInstance('Institution', 'Ecole A')
+            );
+
+            expect(selectFile).toHaveBeenCalledTimes(1);
+            expect(selectFile.mock.calls[0][2]).toEqual(
+                expect.objectContaining({ defaultValue: 'Ecole A' })
+            );
             expect(values).toEqual({
                 postes: [
                     {
-                        institution: '[[Institutions/Ecole B|Ecole B]]',
-                        poste: ''
+                        institution: '[[Choisi|Choisi]]',
+                        poste: 'Membre'
                     }
                 ]
             });
-            expect(selectFile).toHaveBeenCalled();
+        });
+
+        it('opens an empty prompt when the context class is not accepted', async () => {
+            const values = await populateWith(
+                [{ property: 'projet', title: 'Choisir le projet', context: 'current' }],
+                contextInstance('Lieu', 'Paris')
+            );
+
+            expect(values).toEqual({ projet: '[[Choisi|Choisi]]' });
+            expect(selectFile.mock.calls[0][2].defaultValue).toBeUndefined();
+        });
+
+        it('pre-fills the fallback prompt when the context matches only the fallback', async () => {
+            // First prompt (postes) cancelled by the user
+            selectFile.mockResolvedValueOnce(null);
+
+            const values = await populateManager.populateProperties(
+                {
+                    ...chainedConfig,
+                    populate: [{
+                        property: 'postes',
+                        title: 'Choisir une institution',
+                        context: 'current',
+                        fallback: {
+                            property: 'lieu',
+                            title: 'Choisir un lieu',
+                            context: 'current'
+                        }
+                    }]
+                },
+                {},
+                contextInstance('Lieu', 'Paris')
+            );
+
+            // postes prompted without default (context not accepted),
+            // cancelled -> fallback lieu prompted with the default
+            expect(selectFile).toHaveBeenCalledTimes(2);
+            expect(selectFile.mock.calls[0][2].defaultValue).toBeUndefined();
+            expect(selectFile.mock.calls[1][2]).toEqual(
+                expect.objectContaining({ defaultValue: 'Paris' })
+            );
+            expect(values).toEqual({ lieu: '[[Choisi|Choisi]]' });
+        });
+    });
+
+    describe('common behaviour', () => {
+        it('keeps the normal prompt when there is no context', async () => {
+            const values = await populateWith(
+                [{ property: 'projet', title: 'Choisir le projet', context: 'current' }]
+            );
+
+            expect(values).toEqual({ projet: '[[Choisi|Choisi]]' });
+            expect(selectFile.mock.calls[0][2].defaultValue).toBeUndefined();
+        });
+
+        it('ignores entries without context (backward compatibility)', async () => {
+            const values = await populateWith(
+                [{ property: 'projet', title: 'Choisir le projet' }],
+                contextInstance('Projet', 'Mon projet')
+            );
+
+            expect(values).toEqual({ projet: '[[Choisi|Choisi]]' });
+            expect(selectFile.mock.calls[0][2].defaultValue).toBeUndefined();
+        });
+
+        it('explicitly provided properties suppress both the prompt and the context', async () => {
+            const values = await populateWith(
+                [{ property: 'projet', title: 'Choisir le projet', context: 'auto' }],
+                contextInstance('Projet', 'Mon projet'),
+                { projet: '[[Explicite|Explicite]]' }
+            );
+
+            // Explicit properties are merged by the caller (createFile)
+            // after populate: here populate resolves nothing, and neither
+            // the prompt nor the context may override the explicit value
+            expect(values).toEqual({});
+            expect(selectFile).not.toHaveBeenCalled();
         });
     });
 });

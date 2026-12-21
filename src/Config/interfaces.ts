@@ -338,7 +338,17 @@ export interface PopulateConfig {
     title: string; // Title/prompt to show to the user
     required?: boolean; // If true, user cannot skip this field
     fallback?: PopulateConfig; // Alternative populate config if this one is not filled
-    context?: 'current'; // If 'current', pre-fill from the current note when its class is accepted by the property (contextual creation); otherwise prompt as usual
+    /**
+     * Contextual creation, resolved against the current note:
+     * - 'current': the prompt opens pre-filled with the current note
+     *   (Enter confirms it, typing replaces it, Escape falls through to
+     *   the fallback)
+     * - 'auto': the value is pre-filled from the current note and the
+     *   prompt is skipped entirely (direct creation)
+     * Applies only when the current note's class is accepted by the
+     * property; otherwise the normal prompt (and fallback) applies.
+     */
+    context?: 'current' | 'auto';
 }
 
 export interface ProcessConfig {
