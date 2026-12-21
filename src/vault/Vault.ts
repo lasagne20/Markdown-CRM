@@ -557,25 +557,28 @@ export class Vault {
         return await this.createClasse(file, false);
     }
 
-    async createFile(classeType: null | typeof Classe = null, name: string = "", args: {parent? : Classe, properties?: { [key: string]: any }} = {}): Promise<File | undefined> {
+    async createFile(classeType: null | typeof Classe = null, name: string = "", args: {parent? : Classe, properties?: { [key: string]: any }, context?: Classe} = {}): Promise<File | undefined> {
         // Create the new file from the className template
         if (!classeType) {
             const dynamicClasses = Object.keys(Vault.classes);
             classeType = await this.app.selectClasse(this, dynamicClasses, "Quelle classe pour ce fichier ?");
             if (!classeType) { return; }
         }
-        
+
         // Get populate manager singleton and handle population
         let populatedValues: { [key: string]: any } = {};
-        
+
         try {
             const populateManager = this.getPopulateManager();
-            
+
             // Try to populate properties (will check if populate is configured)
-            // Pass existing properties from args so they won't be prompted
+            // Pass existing properties from args so they won't be prompted.
+            // The context (current note) pre-fills the entries marked
+            // `context: current` in the class config.
             const values = await populateManager.populateProperties(
                 classeType.name,
-                args.properties
+                args.properties,
+                args.context
             );
             
             if (values === null) {

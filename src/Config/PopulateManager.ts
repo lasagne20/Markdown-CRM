@@ -64,11 +64,12 @@ export class PopulateManager {
      * @returns Object with property names as keys and populated values, or null if cancelled
      */
     async populateProperties(
-        classNameOrConfig: string | ClassConfig, 
-        existingProperties?: { [key: string]: any }
+        classNameOrConfig: string | ClassConfig,
+        existingProperties?: { [key: string]: any },
+        context?: any
     ): Promise<{ [key: string]: any } | null> {
         let classConfig: ClassConfig | null;
-        
+
         if (typeof classNameOrConfig === 'string') {
             // Load from cache/factory
             classConfig = await this.getClassConfig(classNameOrConfig);
@@ -76,9 +77,21 @@ export class PopulateManager {
             // Use provided config directly (for tests)
             classConfig = classNameOrConfig;
         }
-        
+
         if (!classConfig || !classConfig.populate || classConfig.populate.length === 0) {
             return {};
+        }
+
+        // Pre-fill the entries marked `context: current` from the current
+        // note: they behave exactly like existing properties (the prompt
+        // is skipped) and are part of the returned values. Explicitly
+        // provided properties always win.
+        let contextValues: { [key: string]: any } = {};
+        if (context) {
+            contextValues = await this.resolveContextValues(classConfig, context, existingProperties);
+            if (Object.keys(contextValues).length > 0) {
+                existingProperties = { ...contextValues, ...(existingProperties || {}) };
+            }
         }
 
         const populatedValues: { [key: string]: any } = {};
@@ -102,7 +115,7 @@ export class PopulateManager {
             }
         }
 
-        return populatedValues;
+        return { ...contextValues, ...populatedValues };
     }
 
     /**
@@ -136,6 +149,130 @@ export class PopulateManager {
         }
         
         return null;
+    }
+
+    /**
+     * Pre-fill values for populate entries marked `context: current`.
+     * The context is the class instance of the note the creation command
+     * was invoked from. An entry is pre-filled only when the context's
+     * class is accepted by the entry's property (FileProperty `classes`,
+     * or the first direct FileProperty of an ObjectProperty); otherwise
+     * the entry falls through to the normal prompt (with its fallback if
+     * configured).
+     */
+    private async resolveContextValues(
+        classConfig: ClassConfig,
+        context: any,
+        existingProperties?: { [key: string]: any }
+    ): Promise<{ [key: string]: any }> {
+        const values: { [key: string]: any } = {};
+
+        if (!classConfig.populate) {
+            return values;
+        }
+
+        const contextClassName = context?.constructor?.name;
+        if (!contextClassName) {
+            return values;
+        }
+
+        for (const populateConfig of classConfig.populate) {
+            if (populateConfig.context !== 'current') {
+                continue;
+            }
+            if (existingProperties && populateConfig.property in existingProperties) {
+                continue;
+            }
+
+            const propertyConfig = classConfig.properties[populateConfig.property];
+            if (!propertyConfig) {
+                continue;
+            }
+
+            const link = this.getContextLink(context);
+            if (!link) {
+                continue;
+            }
+
+            switch (propertyConfig.type) {
+                case 'FileProperty':
+                    if (await this.isClassAccepted(propertyConfig.classes, contextClassName)) {
+                        values[populateConfig.property] = link;
+                    }
+                    break;
+
+                case 'ObjectProperty': {
+                    // Same entry shape as the prompt path: the first
+                    // direct FileProperty receives the link, other keys
+                    // get their defaultValue
+                    const firstFileProp = this.findFirstDirectFileProperty(propertyConfig);
+                    if (firstFileProp
+                        && await this.isClassAccepted(firstFileProp.config.classes, contextClassName)) {
+                        const entry: any = {};
+                        for (const [key, config] of Object.entries(propertyConfig.properties || {})) {
+                            entry[key] = key === firstFileProp.name
+                                ? link
+                                : (config.defaultValue || '');
+                        }
+                        values[populateConfig.property] = [entry];
+                    }
+                    break;
+                }
+
+                default:
+                    // Unsupported for contextual pre-fill: normal prompt
+                    break;
+            }
+        }
+
+        return values;
+    }
+
+    /**
+     * Link format ("[[path|name]]") of the context note, or null if the
+     * instance does not expose a file.
+     */
+    private getContextLink(context: any): string | null {
+        try {
+            const file = typeof context.getFile === 'function' ? context.getFile() : null;
+            return file && typeof file.getLink === 'function' ? file.getLink() : null;
+        } catch (error) {
+            return null;
+        }
+    }
+
+    /**
+     * Find the first direct FileProperty of an ObjectProperty (nested
+     * ObjectProperties are not resolved: those keep the normal prompt).
+     */
+    private findFirstDirectFileProperty(
+        propertyConfig: PropertyConfig
+    ): { name: string; config: PropertyConfig } | null {
+        if (!propertyConfig.properties) {
+            return null;
+        }
+        for (const [name, config] of Object.entries(propertyConfig.properties)) {
+            if (config.type === 'FileProperty') {
+                return { name, config };
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Check whether a class is accepted by a link property: the accepted
+     * set is the configured classes plus the classes that extend them.
+     */
+    private async isClassAccepted(classes: string[] | undefined, className: string): Promise<boolean> {
+        if (!classes || classes.length === 0) {
+            return false;
+        }
+        try {
+            const extended = await this.vault.getExtendedClasses(classes);
+            return extended.includes(className);
+        } catch (error) {
+            return false;
+        }
     }
 
     /**

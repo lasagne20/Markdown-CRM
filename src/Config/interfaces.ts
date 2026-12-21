@@ -338,6 +338,7 @@ export interface PopulateConfig {
     title: string; // Title/prompt to show to the user
     required?: boolean; // If true, user cannot skip this field
     fallback?: PopulateConfig; // Alternative populate config if this one is not filled
+    context?: 'current'; // If 'current', pre-fill from the current note when its class is accepted by the property (contextual creation); otherwise prompt as usual
 }
 
 export interface ProcessConfig {
