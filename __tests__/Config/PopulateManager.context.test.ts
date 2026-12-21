@@ -73,7 +73,19 @@ describe('PopulateManager - context: current', () => {
         populateManager = new PopulateManager(vault);
         // Accepted classes are resolved through the vault (config folder
         // scan is out of scope here)
-        jest.spyOn(vault, 'getExtendedClasses').mockResolvedValue(['Projet', 'SousProjet', 'Institution']);
+        // Accepted classes are resolved through the vault (config folder
+        // scan is out of scope here). Base classes are always accepted;
+        // SousProjet extends Projet.
+        jest.spyOn(vault, 'getExtendedClasses').mockImplementation(
+            async (baseClasses: string[]) => {
+                const subclasses: Record<string, string[]> = { Projet: ['SousProjet'] };
+                const extended = [...baseClasses];
+                for (const base of baseClasses) {
+                    extended.push(...(subclasses[base] || []));
+                }
+                return extended;
+            }
+        );
     });
 
     it('pre-fills the link from the current note and skips the prompt', async () => {
@@ -196,5 +208,111 @@ describe('PopulateManager - context: current', () => {
             projet: '[[Autre projet|Autre projet]]'
         });
         expect(selectFile).toHaveBeenCalled();
+    });
+
+    describe('fallback chain', () => {
+        /**
+         * Personne-like config: `postes` (ObjectProperty accepting
+         * Institution only) with a `lieu` fallback (FileProperty accepting
+         * Lieu), both links marked context: current
+         */
+        const chainedConfig: ClassConfig = {
+            className: 'Personne',
+            classIcon: 'user',
+            properties: {
+                postes: {
+                    type: 'ObjectProperty',
+                    title: 'Postes',
+                    properties: {
+                        institution: {
+                            type: 'FileProperty',
+                            title: 'Institution',
+                            classes: ['Institution']
+                        },
+                        poste: {
+                            type: 'TextProperty',
+                            title: 'Poste'
+                        }
+                    }
+                },
+                lieu: {
+                    type: 'FileProperty',
+                    title: 'Lieu',
+                    classes: ['Lieu']
+                }
+            },
+            populate: [
+                {
+                    property: 'postes',
+                    title: 'Choisir une institution',
+                    context: 'current',
+                    fallback: {
+                        property: 'lieu',
+                        title: 'Choisir un lieu',
+                        context: 'current'
+                    }
+                }
+            ]
+        };
+
+        it('pre-fills the main link when the context matches it', async () => {
+            (vault as any).app.selectFile = jest.fn();
+
+            const values = await populateManager.populateProperties(
+                chainedConfig,
+                {},
+                contextInstance('Institution', '[[Institutions/Ecole A|Ecole A]]')
+            );
+
+            expect(values).toEqual({
+                postes: [
+                    {
+                        institution: '[[Institutions/Ecole A|Ecole A]]',
+                        poste: ''
+                    }
+                ]
+            });
+            expect((vault as any).app.selectFile).not.toHaveBeenCalled();
+        });
+
+        it('pre-fills the fallback link when the context matches only the fallback', async () => {
+            (vault as any).app.selectFile = jest.fn();
+
+            const values = await populateManager.populateProperties(
+                chainedConfig,
+                {},
+                contextInstance('Lieu', '[[Lieux/Paris|Paris]]')
+            );
+
+            expect(values).toEqual({
+                lieu: '[[Lieux/Paris|Paris]]'
+            });
+            // The whole postes chain is skipped: the fallback was
+            // resolved from the context, no prompt may remain
+            expect((vault as any).app.selectFile).not.toHaveBeenCalled();
+        });
+
+        it('keeps the normal prompts when the context matches no link of the chain', async () => {
+            const selectFile = jest.fn().mockResolvedValue({
+                getLink: () => '[[Institutions/Ecole B|Ecole B]]'
+            });
+            (vault as any).app.selectFile = selectFile;
+
+            const values = await populateManager.populateProperties(
+                chainedConfig,
+                {},
+                contextInstance('Action', '[[Actions/Truc|Truc]]')
+            );
+
+            expect(values).toEqual({
+                postes: [
+                    {
+                        institution: '[[Institutions/Ecole B|Ecole B]]',
+                        poste: ''
+                    }
+                ]
+            });
+            expect(selectFile).toHaveBeenCalled();
+        });
     });
 });

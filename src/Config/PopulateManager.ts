@@ -87,8 +87,11 @@ export class PopulateManager {
         // is skipped) and are part of the returned values. Explicitly
         // provided properties always win.
         let contextValues: { [key: string]: any } = {};
+        let resolvedChains = new Set<string>();
         if (context) {
-            contextValues = await this.resolveContextValues(classConfig, context, existingProperties);
+            const contextResult = await this.resolveContextValues(classConfig, context, existingProperties);
+            contextValues = contextResult.values;
+            resolvedChains = contextResult.resolvedChains;
             if (Object.keys(contextValues).length > 0) {
                 existingProperties = { ...contextValues, ...(existingProperties || {}) };
             }
@@ -97,8 +100,13 @@ export class PopulateManager {
         const populatedValues: { [key: string]: any } = {};
 
         for (const populateConfig of classConfig.populate) {
-            // Skip properties that are already provided in existingProperties
+            // Skip properties that are already provided in existingProperties,
+            // or whose chain was fully resolved from the context (the
+            // pre-filled value may sit on a fallback property)
             if (existingProperties && populateConfig.property in existingProperties) {
+                continue;
+            }
+            if (resolvedChains.has(populateConfig.property)) {
                 continue;
             }
 
@@ -154,78 +162,105 @@ export class PopulateManager {
     /**
      * Pre-fill values for populate entries marked `context: current`.
      * The context is the class instance of the note the creation command
-     * was invoked from. An entry is pre-filled only when the context's
-     * class is accepted by the entry's property (FileProperty `classes`,
-     * or the first direct FileProperty of an ObjectProperty); otherwise
-     * the entry falls through to the normal prompt (with its fallback if
-     * configured).
+     * was invoked from. Each populate entry is resolved as a chain
+     * (entry, then its fallback, then the fallback's fallback...): the
+     * first link marked `context: current` whose accepted classes
+     * include the context's class is pre-filled and the whole chain's
+     * prompt is skipped. When no link matches, the normal prompt (and
+     * its fallback) applies.
      */
     private async resolveContextValues(
         classConfig: ClassConfig,
         context: any,
         existingProperties?: { [key: string]: any }
-    ): Promise<{ [key: string]: any }> {
+    ): Promise<{ values: { [key: string]: any }; resolvedChains: Set<string> }> {
         const values: { [key: string]: any } = {};
+        const resolvedChains = new Set<string>();
 
         if (!classConfig.populate) {
-            return values;
+            return { values, resolvedChains };
         }
 
         const contextClassName = context?.constructor?.name;
         if (!contextClassName) {
-            return values;
+            return { values, resolvedChains };
         }
 
         for (const populateConfig of classConfig.populate) {
-            if (populateConfig.context !== 'current') {
-                continue;
-            }
             if (existingProperties && populateConfig.property in existingProperties) {
                 continue;
             }
 
-            const propertyConfig = classConfig.properties[populateConfig.property];
-            if (!propertyConfig) {
-                continue;
-            }
+            // Walk the chain: entry, then fallbacks. The first link
+            // marked `context: current` that accepts the context's class
+            // wins; deeper links are not evaluated.
+            let currentConfig: PopulateConfig | undefined = populateConfig;
+            while (currentConfig) {
+                if (currentConfig.context !== 'current') {
+                    currentConfig = currentConfig.fallback;
+                    continue;
+                }
 
-            const link = this.getContextLink(context);
-            if (!link) {
-                continue;
-            }
-
-            switch (propertyConfig.type) {
-                case 'FileProperty':
-                    if (await this.isClassAccepted(propertyConfig.classes, contextClassName)) {
-                        values[populateConfig.property] = link;
-                    }
-                    break;
-
-                case 'ObjectProperty': {
-                    // Same entry shape as the prompt path: the first
-                    // direct FileProperty receives the link, other keys
-                    // get their defaultValue
-                    const firstFileProp = this.findFirstDirectFileProperty(propertyConfig);
-                    if (firstFileProp
-                        && await this.isClassAccepted(firstFileProp.config.classes, contextClassName)) {
-                        const entry: any = {};
-                        for (const [key, config] of Object.entries(propertyConfig.properties || {})) {
-                            entry[key] = key === firstFileProp.name
-                                ? link
-                                : (config.defaultValue || '');
-                        }
-                        values[populateConfig.property] = [entry];
-                    }
+                const propertyConfig = classConfig.properties[currentConfig.property];
+                if (!propertyConfig) {
                     break;
                 }
 
-                default:
-                    // Unsupported for contextual pre-fill: normal prompt
+                const link = this.getContextLink(context);
+                if (!link) {
                     break;
+                }
+
+                const value = await this.resolveContextValueForProperty(propertyConfig, link, contextClassName);
+                if (value !== null) {
+                    values[currentConfig.property] = value;
+                    resolvedChains.add(populateConfig.property);
+                    break;
+                }
+
+                currentConfig = currentConfig.fallback;
             }
         }
 
-        return values;
+        return { values, resolvedChains };
+    }
+
+    /**
+     * Contextual value for a link property, or null when the context's
+     * class is not accepted. FileProperty takes the link directly; an
+     * ObjectProperty takes one entry whose first direct FileProperty
+     * receives the link (same shape as the prompt path).
+     */
+    private async resolveContextValueForProperty(
+        propertyConfig: PropertyConfig,
+        link: string,
+        contextClassName: string
+    ): Promise<any | null> {
+        switch (propertyConfig.type) {
+            case 'FileProperty':
+                return await this.isClassAccepted(propertyConfig.classes, contextClassName)
+                    ? link
+                    : null;
+
+            case 'ObjectProperty': {
+                const firstFileProp = this.findFirstDirectFileProperty(propertyConfig);
+                if (!firstFileProp
+                    || !await this.isClassAccepted(firstFileProp.config.classes, contextClassName)) {
+                    return null;
+                }
+                const entry: any = {};
+                for (const [key, config] of Object.entries(propertyConfig.properties || {})) {
+                    entry[key] = key === firstFileProp.name
+                        ? link
+                        : (config.defaultValue || '');
+                }
+                return [entry];
+            }
+
+            default:
+                // Unsupported for contextual pre-fill: normal prompt
+                return null;
+        }
     }
 
     /**
