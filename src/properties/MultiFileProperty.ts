@@ -128,7 +128,17 @@ export class MultiFileProperty extends ObjectProperty {
         const container: HTMLDivElement = document.createElement("div");
         container.classList.add("metadata-multiFiles-container");
         container.classList.add("metadata-multiFiles-container-" + this.name.toLowerCase().replace(/\s+/g, '-'));
-        
+
+        // Title above the chips, like the base class does (the display
+        // item's title takes precedence - cf getDisplay). The container
+        // wraps (flex-wrap), so the 100%-wide title takes its own line.
+        if (this.title) {
+            const title = document.createElement("div");
+            title.textContent = this.title;
+            title.classList.add("metadata-title");
+            container.appendChild(title);
+        }
+
         // Store container reference for reliable reload
         this.containerElement = container;
 
