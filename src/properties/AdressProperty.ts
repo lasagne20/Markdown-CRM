@@ -21,4 +21,13 @@ export class AdressProperty extends LinkProperty{
     override getLink(value: string): string {
       return `https://www.google.com/maps/search/${encodeURIComponent(value)}`;
     }
+
+    /**
+     * Valeur copiée par le clic droit sur le lien : l'adresse brute.
+     * Coller l'URL Google Maps générée est inutilisable (cf. EmailProperty,
+     * qui copie aussi la valeur nue plutôt que le mailto).
+     */
+    override getCopyValue(value: string): string {
+      return value;
+    }
 }

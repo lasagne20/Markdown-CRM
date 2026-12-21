@@ -178,11 +178,43 @@ describe('AdressProperty', () => {
         it('should handle undefined value in fillDisplay', () => {
             const mockFile = {};
             const mockUpdate = jest.fn();
-            
+
             const result = adressProperty.fillDisplay(null, undefined, mockUpdate, mockFile);
-            
+
             expect(result).toBeTruthy();
             expect(result.tagName).toBe('DIV');
+        });
+    });
+
+    describe('clic droit : copie l adresse, pas l URL Google Maps', () => {
+        beforeEach(() => {
+            mockVault.app.sendNotice = jest.fn();
+            // Stub clipboard (absent de jsdom)
+            Object.defineProperty(navigator, 'clipboard', {
+                value: { writeText: jest.fn().mockResolvedValue(undefined) },
+                configurable: true
+            });
+        });
+
+        it('oncontextmenu copie l adresse brute dans le presse-papiers', () => {
+            const adresse = '10 route de l alambic, 38260 Mottier';
+            const link = adressProperty.createFieldLink(adresse) as HTMLAnchorElement;
+
+            // Le clic ouvre bien Google Maps sur cette adresse
+            expect(link.href).toContain('https://www.google.com/maps/search/');
+
+            const event = { preventDefault: jest.fn() } as any;
+            (link as any).oncontextmenu(event);
+
+            expect(event.preventDefault).toHaveBeenCalled();
+            expect(navigator.clipboard.writeText).toHaveBeenCalledWith(adresse);
+            expect(navigator.clipboard.writeText).not.toHaveBeenCalledWith(link.href);
+        });
+
+        it('getCopyValue renvoie la valeur nue (pas getLink)', () => {
+            const adresse = '225 route du Liers, 38260 Mottier';
+            expect(adressProperty.getCopyValue(adresse)).toBe(adresse);
+            expect(adressProperty.getCopyValue(adresse)).not.toBe(adressProperty.getLink(adresse));
         });
     });
 });
