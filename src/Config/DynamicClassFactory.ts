@@ -545,4 +545,19 @@ export class DynamicClassFactory {
         this.configManager.clearCache();
         this.classRegistry.clear();
     }
+
+    /**
+     * Stop the dynamic-data watchers and drop all cached state.
+     * Called when this factory is replaced (vault reload): the watchers
+     * hold vault references and must not keep running against the old
+     * vault.
+     */
+    dispose(): void {
+        for (const [key, watcher] of this.dataWatchers.entries()) {
+            clearInterval(watcher);
+            this.dataWatchers.delete(key);
+            this.dataFileHashes.delete(key);
+        }
+        this.clearCache();
+    }
 }

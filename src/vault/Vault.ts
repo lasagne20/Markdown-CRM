@@ -206,20 +206,34 @@ export class Vault {
     private static processManager: ProcessManager | null = null;
     private populateManager: PopulateManager; // Instance singleton per Vault
     public conditionManager: ConditionManager; // Instance per Vault
+    private initialization: Promise<void>;
 
     constructor(app: IApp, settings: Settings) {
         this.app = app;
         this.settings = settings;
-        // Initialize the dynamic class factory
-        this.initializeDynamicClasses();
-        // Initialize the process manager (singleton)
-        if (!Vault.processManager) {
-            Vault.processManager = new ProcessManager(this);
-        }
+        // Repopulate the dynamic class registry (async — see initialize()).
+        // Each new Vault clears the static registry, so classes removed
+        // from the config folder do not survive a reload.
+        this.initialization = this.initializeDynamicClasses();
+        // Re-create the process manager: it caches class configs and must
+        // follow the latest vault (a frozen static singleton kept serving
+        // the pre-reload vault and its stale configs)
+        Vault.processManager = new ProcessManager(this);
         // Initialize the populate manager (one per Vault instance)
         this.populateManager = new PopulateManager(this);
         // Initialize the condition manager (one per Vault instance)
         this.conditionManager = new ConditionManager(this);
+    }
+
+    /**
+     * Wait for the dynamic class registry to be fully (re)populated.
+     * Callers that create a Vault and then render views (plugin reload
+     * button, plugin startup) must await this before reading
+     * Vault.classes: the registry is repopulated asynchronously and is
+     * empty/stale until this resolves.
+     */
+    async initialize(): Promise<void> {
+        await this.initialization;
     }
 
     public getPath(): string {
@@ -232,18 +246,27 @@ export class Vault {
 
 
     private async initializeDynamicClasses() {
+        // Replace the factory and clear the registry up front: classes
+        // deleted from the config folder must not survive the reload
+        const previousFactory = Vault.dynamicClassFactory;
+        const configPath = this.settings.configPath || './config';
+        const factory = new DynamicClassFactory(configPath, this);
+        Vault.dynamicClassFactory = factory;
+        Vault.classes = {};
+
         try {
-            const configPath = this.settings.configPath || './config';
-            Vault.dynamicClassFactory = new DynamicClassFactory(configPath, this);
-            
             // Load available classes and populate the static classes object
-            const availableClasses = await Vault.dynamicClassFactory.getAvailableClasses();
+            const availableClasses = await factory.getAvailableClasses();
             for (const className of availableClasses) {
-                const dynamicClass = await Vault.dynamicClassFactory.getClass(className);
+                const dynamicClass = await factory.getClass(className);
                 Vault.classes[className] = dynamicClass;
             }
         } catch (error) {
             console.error('Failed to initialize dynamic classes:', error);
+        } finally {
+            // Stop the previous factory's dynamic-data watchers: they hold
+            // references to the pre-reload vault
+            previousFactory?.dispose();
         }
     }
 

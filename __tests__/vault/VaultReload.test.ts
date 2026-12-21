@@ -3,9 +3,9 @@ import { IApp, IFile, IFolder, ISettings } from '../../src/interfaces/IApp';
 
 /**
  * Reproduces the settings button "Recharger les classes":
- * the plugin calls `await initializePlugin()` which does `new Vault(...)`
- * and then immediately re-renders every view. These tests assert the
- * state a view would read at that exact moment.
+ * the plugin calls `initializePlugin()` which does `new Vault(...)`,
+ * awaits `vault.initialize()` (the dynamic class registry is
+ * repopulated asynchronously), then re-renders every view.
  */
 describe('Vault reload (settings "Recharger les classes" button)', () => {
     let app: MockConfigApp;
@@ -204,11 +204,6 @@ describe('Vault reload (settings "Recharger les classes" button)', () => {
         configContents.delete(path);
     }
 
-    /** Let the Vault's background dynamic-class initialization complete */
-    async function flushAsync(): Promise<void> {
-        await new Promise(resolve => setTimeout(resolve, 0));
-    }
-
     /** Fresh plugin start: reset the static class registry */
     beforeEach(() => {
         configFiles.clear();
@@ -219,7 +214,7 @@ describe('Vault reload (settings "Recharger les classes" button)', () => {
         (Vault as any).processManager = null;
     });
 
-    it('serves the updated class config when the view re-renders right after reload', async () => {
+    it('serves the updated class config once initialization is awaited', async () => {
         setClassConfig('Foo', {
             className: 'Foo',
             classIcon: 'a',
@@ -229,7 +224,7 @@ describe('Vault reload (settings "Recharger les classes" button)', () => {
         });
 
         const vault1 = new Vault(app, { configPath: 'config' } as any);
-        await flushAsync();
+        await vault1.initialize();
         expect(Vault.classes['Foo']).toBeDefined();
         expect(Vault.classes['Foo'].Properties['note'].title).toBe('OldTitle');
 
@@ -243,8 +238,9 @@ describe('Vault reload (settings "Recharger les classes" button)', () => {
         });
 
         // The reload button: initializePlugin() creates a new Vault and
-        // then immediately refreshes every view. Nothing else is awaited.
+        // must await its initialization before refreshing the views.
         const vault2 = new Vault(app, { configPath: 'config' } as any);
+        await vault2.initialize();
 
         // What a view reads at render time:
         expect(Vault.classes['Foo'].Properties['note'].title).toBe('NewTitle');
@@ -263,17 +259,35 @@ describe('Vault reload (settings "Recharger les classes" button)', () => {
         });
 
         const vault1 = new Vault(app, { configPath: 'config' } as any);
-        await flushAsync();
+        await vault1.initialize();
         expect(Object.keys(Vault.classes)).toEqual(expect.arrayContaining(['Foo', 'Bar']));
 
         // User deletes Bar.yaml from the config folder
         removeClassConfig('Bar');
 
         const vault2 = new Vault(app, { configPath: 'config' } as any);
-        // Give the background initialization every chance to run
-        await flushAsync();
+        await vault2.initialize();
 
         expect(Object.keys(Vault.classes)).toEqual(expect.arrayContaining(['Foo']));
         expect(Object.keys(Vault.classes)).not.toContain('Bar');
+    });
+
+    it('recreates the process manager on reload (no frozen static singleton)', async () => {
+        setClassConfig('Foo', {
+            className: 'Foo',
+            classIcon: 'a',
+            properties: { note: { type: 'TextProperty', title: 'Title' } }
+        });
+
+        const vault1 = new Vault(app, { configPath: 'config' } as any);
+        await vault1.initialize();
+        const manager1 = vault1.getProcessManager();
+
+        const vault2 = new Vault(app, { configPath: 'config' } as any);
+        await vault2.initialize();
+        const manager2 = vault2.getProcessManager();
+
+        // The reload must not keep serving the pre-reload process manager
+        expect(manager2).not.toBe(manager1);
     });
 });

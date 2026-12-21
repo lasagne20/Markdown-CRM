@@ -4,7 +4,8 @@ import { Vault } from '../../src/vault/Vault';
 jest.mock('../../src/Config/DynamicClassFactory', () => ({
     DynamicClassFactory: jest.fn().mockImplementation(() => ({
         getAvailableClasses: jest.fn().mockResolvedValue([]),
-        getClass: jest.fn()
+        getClass: jest.fn(),
+        dispose: jest.fn()
     }))
 }));
 
