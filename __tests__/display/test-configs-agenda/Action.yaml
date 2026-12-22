@@ -1,0 +1,48 @@
+className: "Action"
+classIcon: "smile-plus"
+
+parent:
+  property: "clients"
+  folder: "Actions"
+
+properties:
+  etat:
+    type: "SelectProperty"
+    tooltip: "Etat"
+    options:
+      - name: "Devis signé"
+        color: "blue"
+      - name: "Réalisé"
+        color: "purple"
+
+  date:
+    type: "DateProperty"
+    tooltip: "Date"
+    icon: "calendar"
+
+  animations:
+    type: "ObjectProperty"
+    tooltip: "Animations"
+    title: "Animations"
+    properties:
+      date:
+        type: "DateProperty"
+        tooltip: "Date"
+        icon: "calendar"
+
+      etat:
+        type: "SelectProperty"
+        tooltip: "Etat"
+        options:
+          - name: "Confirmée"
+            color: "green"
+          - name: "Annulée"
+            color: "black"
+
+      animation:
+        type: "SelectProperty"
+        tooltip: "Animation"
+        icon: "zap"
+        options:
+          - name: "Atelier energie"
+            color: "green"

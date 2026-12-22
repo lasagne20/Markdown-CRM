@@ -68,7 +68,7 @@ export interface TableTotalConfig {
 
 // Base interface for all display items
 interface BaseDisplayItem {
-    type: 'property' | 'button' | 'line' | 'column' | 'tabs' | 'fold' | 'table' | 'number' | 'map' | 'timeline' | 'circle' | 'dataTable';
+    type: 'property' | 'button' | 'line' | 'column' | 'tabs' | 'fold' | 'table' | 'number' | 'map' | 'timeline' | 'circle' | 'dataTable' | 'agenda';
     conditions?: Condition[]; // Conditions that must all be true for this item to be displayed
 }
 
@@ -297,7 +297,53 @@ export type DisplayItem =
     | MapDisplayItem
     | TimelineDisplayItem
     | CircleDisplayItem
-    | DataTableDisplayItem;
+    | DataTableDisplayItem
+    | AgendaDisplayItem;
+
+/**
+ * Agenda : calendrier multi-vues (month / week / list) des événements
+ * d'une classe. Les événements sont soit les fiches (dateProperty lu
+ * sur la fiche), soit les ENTRÉES d'une ObjectProperty de chaque fiche
+ * (source.property, ex : animations d'une Action — une entrée = un
+ * événement). Navigation locale (pas de re-résolution), vue persistée,
+ * premier jour de semaine selon la locale.
+ */
+export interface AgendaDisplayItem extends BaseDisplayItem {
+    type: 'agenda';
+    title?: string;
+    className?: string;
+    // Vue initiale (défaut : month) ; les vues proposées par le
+    // sélecteur (défaut : toutes)
+    defaultView?: 'month' | 'week' | 'list';
+    views?: ('month' | 'week' | 'list')[];
+    // Source de table (class, smartFilter, groups...) ; property =
+    // ObjectProperty dont chaque entrée est un événement
+    source: {
+        class: string;
+        property?: string;
+        smartFilter?: string;
+        groups?: any[];
+        conditions?: any[];
+        operator?: 'AND' | 'OR';
+    };
+    // Propriété portant la date d'un événement (défaut : "date") ;
+    // relative à l'entrée en mode entrées, à la fiche sinon
+    dateProperty?: string;
+    // Personnalisation des pastilles
+    event?: {
+        // '_fileName' (défaut) = nom de la fiche ; sinon nom de propriété
+        title?: string;
+        // Propriété SelectProperty : la couleur de l'option colorie la
+        // pastille
+        color?: string;
+        // Propriété dont l'icône décorée la pastille
+        icon?: string;
+    };
+    // Section "À planifier" (événements sans date) en vue list (défaut : vrai)
+    listUndated?: boolean;
+    // Pastilles max par case en vue mois (défaut : 4), puis "+N de plus"
+    maxEventsPerDay?: number;
+}
 
 /**
  * Table de DONNÉES (entrées JSON de la section data d'une classe) :

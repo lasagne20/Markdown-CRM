@@ -8,6 +8,7 @@ import { NumberDisplay } from './NumberDisplay';
 import { DynamicMap } from './DynamicMap';
 import { TimelineDisplay, TimelineItem } from './TimelineDisplay';
 import { CircleDisplay, CircleSegment } from './CircleDisplay';
+import { AgendaDisplay } from './AgendaDisplay';
 import { PropertyNavigator } from '../utils/PropertyNavigator';
 import { ConditionManager } from '../Config/ConditionManager';
 import { FormulaProperty } from '../properties/FormulaProperty';
@@ -135,6 +136,9 @@ export class DisplayRenderer {
 
             case 'circle':
                 return await this.renderCircle(item as any);
+
+            case 'agenda':
+                return await this.renderAgenda(item as any);
 
             default:
                 console.warn(`Unknown display item type: ${(item as any).type}`);
@@ -1008,6 +1012,33 @@ export class DisplayRenderer {
      * groupés par la valeur d'une propriété (ex: etat), total au centre.
      * Même résolution de source et même calcul que les number items.
      */
+    /**
+     * Agenda (mois / semaine / liste) des événements d'une classe :
+     * fiches datées ou entrées d'une ObjectProperty (ex : animations).
+     * Les fiches sont résolues une fois (getFilesForTable, mêmes filters
+     * que les tables) ; la navigation et le sélecteur de vue re-rendent
+     * localement.
+     */
+    private async renderAgenda(item: any): Promise<HTMLElement | null> {
+        const container = document.createElement('div');
+        container.classList.add('metadata-table-container');
+        if (item.className) {
+            container.classList.add(item.className);
+        }
+
+        if (!item.source) {
+            console.warn('Agenda display item missing source configuration');
+            return container;
+        }
+
+        const agenda = new AgendaDisplay(
+            this.vault.app,
+            (source: any, currentInstance?: Classe) => this.getFilesForTable(source, currentInstance)
+        );
+        container.appendChild(await agenda.render(item, this.context));
+        return container;
+    }
+
     private async renderCircle(item: any): Promise<HTMLElement | null> {
         const container = document.createElement('div');
         container.classList.add('metadata-table-container');
