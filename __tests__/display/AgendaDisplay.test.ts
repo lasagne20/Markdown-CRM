@@ -212,6 +212,38 @@ describe('AgendaDisplay - widget agenda', () => {
             expect(chip.textContent).toContain('Atelier Dolomieu');
         });
 
+        it('titre = lien FileProperty : alias affiché (wikilink quoté, non quoté, sans crochets)', async () => {
+            // event.title: interlocuteur (FileProperty [[Léo]])
+            // Trois formats de stockage du même lien :
+            const quoted = makeFiche(
+                'Actions/A.md',
+                [{ date: '2026-02-12', etat: 'Confirmée' }],
+                { interlocuteur: '[[Pers/Léo.md|Léo]]' }
+            );
+            // Wikilink NON quoté dans le frontmatter : YAML le parse
+            // en tableau imbriqué ([[a|b]] -> [["a|b"]])
+            const unquoted = makeFiche(
+                'Actions/B.md',
+                [{ date: '2026-02-13', etat: 'Confirmée' }],
+                { interlocuteur: [['Pers/Léo.md|Léo']] }
+            );
+            const bracketless = makeFiche(
+                'Actions/C.md',
+                [{ date: '2026-02-14', etat: 'Confirmée' }],
+                { interlocuteur: 'Léo.md|Léo' }
+            );
+            const { container } = await renderWith([quoted, unquoted, bracketless], {
+                ...ITEM,
+                event: { title: 'interlocuteur', color: 'etat' }
+            });
+            gotoMonth(container, 2026, 1);
+            const chips = container.querySelectorAll('.crm-agenda-event');
+            for (const chip of Array.from(chips)) {
+                expect(chip.textContent).toBe('Léo');
+            }
+            expect(chips).toHaveLength(3);
+        });
+
         it('titre = propriété de la FICHE (formula) quand l\'entrée ne l\'a pas', async () => {
             // event.title: nom → FormulaProperty "nom" de l'Action
             // (nom de fichier épuré du préfixe "date - Action - ").

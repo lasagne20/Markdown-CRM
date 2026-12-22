@@ -287,6 +287,50 @@ describe('KanbanDisplay', () => {
             expect(card.querySelector('.crm-kanban-card-subtitle')?.textContent).toContain('-03-12');
         });
 
+        it('sous-titre = lien [[cible|alias]] : alias affiché', async () => {
+            const defs = { etat: { options: ETAT_OPTIONS } };
+            const fiches = [
+                makeFiche('Actions/A.md', { etat: 'Piste', commercial: '[[Pers/Léo.md|Léo]]' }, defs)
+            ];
+            const { container } = await renderWith(fiches, {
+                ...ITEM_STATE,
+                card: { title: '_fileName', subtitle: 'commercial' }
+            });
+
+            const subtitle = columnCards(container, 'Piste')[0].querySelector('.crm-kanban-card-subtitle');
+            expect(subtitle?.textContent).toBe('Léo');
+        });
+
+        it('sous-titre = wikilink non quoté (tableau YAML imbriqué) : alias affiché', async () => {
+            // "commercial: [[Pers/Léo.md|Léo]]" non quoté dans le
+            // frontmatter est parsé par YAML en tableau imbriqué
+            const defs = { etat: { options: ETAT_OPTIONS } };
+            const fiches = [
+                makeFiche('Actions/A.md', { etat: 'Piste', commercial: [['Pers/Léo.md|Léo']] }, defs)
+            ];
+            const { container } = await renderWith(fiches, {
+                ...ITEM_STATE,
+                card: { title: '_fileName', subtitle: 'commercial' }
+            });
+
+            const subtitle = columnCards(container, 'Piste')[0].querySelector('.crm-kanban-card-subtitle');
+            expect(subtitle?.textContent).toBe('Léo');
+        });
+
+        it('sous-titre = lien sans crochets ("Léo.md|Léo") : alias affiché', async () => {
+            const defs = { etat: { options: ETAT_OPTIONS } };
+            const fiches = [
+                makeFiche('Actions/A.md', { etat: 'Piste', commercial: 'Léo.md|Léo' }, defs)
+            ];
+            const { container } = await renderWith(fiches, {
+                ...ITEM_STATE,
+                card: { title: '_fileName', subtitle: 'commercial' }
+            });
+
+            const subtitle = columnCards(container, 'Piste')[0].querySelector('.crm-kanban-card-subtitle');
+            expect(subtitle?.textContent).toBe('Léo');
+        });
+
         it('badge coloré selon l\'option de la propriété', async () => {
             const defs = { etat: { options: ETAT_OPTIONS } };
             const fiches = [makeFiche('Actions/A.md', { etat: 'Piste' }, defs)];

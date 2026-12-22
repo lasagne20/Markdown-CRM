@@ -44,12 +44,36 @@ export function crmColor(color: string): string {
     return OBSIDIAN_COLORS.has(color) ? `var(--color-${color})` : color;
 }
 
-/** Texte d'un lien [[cible|alias]] → alias sinon cible */
+/**
+ * Texte affichable d'un lien wiki : [[cible|alias]] → alias,
+ * [[cible]] → cible, sinon valeur brute.
+ * Tolère les formats dégradés du frontmatter :
+ * - wikilink NON quoté ("cle: [[a|b]]") que YAML parse en tableau
+ *   imbriqué ([["a|b"]]) — aplatit et décode chaque élément ;
+ * - lien sans crochets ("Fiche.md|alias") → alias.
+ */
 export function linkText(value: any): string {
-    const str = value === null || value === undefined ? '' : String(value).trim();
-    const m = str.match(/^\[\[(.*?)(?:\|([^]]+))?\]\]$/);
+    if (value === null || value === undefined) {
+        return '';
+    }
+    if (Array.isArray(value)) {
+        const parts = value
+            .flat(Infinity)
+            .map((item) => linkText(item))
+            .filter((text) => text !== '');
+        return Array.from(new Set(parts)).join(', ');
+    }
+    const str = String(value).trim();
+    // Cible SANS pipe dans la classe : avec (.*?) paresseux, le moteur
+    // trouve "cible|alias" entier en groupe 1 et le groupe optionnel
+    // ne participe jamais -> la cible doit exclure le pipe.
+    const m = str.match(/^\[\[([^|\]]+)(?:\|([^\]]+))?\]\]$/);
     if (m) {
         return (m[2] ?? m[1]).trim();
+    }
+    const pipe = str.match(/^([^|]+)\|([^|]+)$/);
+    if (pipe) {
+        return pipe[2].trim();
     }
     return str;
 }
