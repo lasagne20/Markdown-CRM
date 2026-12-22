@@ -187,6 +187,21 @@ describe('AgendaDisplay - widget agenda', () => {
             expect(chip.textContent).toContain('Atelier Dolomieu');
         });
 
+        it('titre = propriété de la FICHE (formula) quand l\'entrée ne l\'a pas', async () => {
+            // event.title: nom → FormulaProperty "nom" de l'Action
+            // (nom de fichier épuré du préfixe "date - Action - ")
+            const fiche = makeFiche(
+                'Actions/2026-02-12 - Action - Marché de Noël.md',
+                [{ date: '2026-02-12', etat: 'Confirmée' }],
+                { nom: 'Marché de Noël' }
+            );
+            const { container } = await renderWith([fiche], { ...ITEM, event: { title: 'nom', color: 'etat' } });
+            gotoMonth(container, 2026, 1);
+            const chip = container.querySelector('.crm-agenda-day[data-date="2026-02-12"] .crm-agenda-event') as HTMLElement;
+            expect(chip.textContent).toContain('Marché de Noël');
+            expect(chip.textContent).not.toContain('Action -');
+        });
+
         it('clic sur un événement ouvre la fiche (app.open)', async () => {
             const fiche = makeFiche('Actions/Action A.md', [
                 { date: '2026-02-12', etat: 'Confirmée' }

@@ -194,7 +194,7 @@ export class AgendaDisplay {
                     events.push({
                         date,
                         dateKey: date ? dateKey(date) : null,
-                        title: this.eventTitle(item, fiche, entry),
+                        title: await this.eventTitle(item, fiche, entry),
                         color: this.eventColor(item, objectDef, entry, null),
                         icon: this.eventIcon(item, objectDef),
                         filePath: fiche.getPath?.()
@@ -210,7 +210,7 @@ export class AgendaDisplay {
                 events.push({
                     date,
                     dateKey: date ? dateKey(date) : null,
-                    title: this.eventTitle(item, fiche, fiche, rawDate),
+                    title: await this.eventTitle(item, fiche, fiche),
                     color: this.eventColor(item, null, fiche, colorValue),
                     icon: this.eventIcon(item, null, fiche),
                     filePath: fiche.getPath?.()
@@ -222,18 +222,23 @@ export class AgendaDisplay {
     }
 
     /**
-     * Titre de l'événement : _fileName (défaut) = nom de la fiche ; un
-     * nom de propriété = sa valeur sur l'entrée (mode entrées) ou la
-     * fiche (mode fiches).
+     * Titre de l'événement : '_fileName' (défaut) = nom de la fiche ;
+     * un nom de propriété = sa valeur sur l'entrée (mode entrées) puis
+     * sur la fiche (getPropertyValue : métadonnée ou FormulaProperty —
+     * ex : "nom", nom de fichier épuré du préfixe généré).
      */
-    private eventTitle(item: any, fiche: any, source: any, _raw?: any): string {
+    private async eventTitle(item: any, fiche: any, source: any): Promise<string> {
         const configured = item.event?.title || '_fileName';
         if (configured === '_fileName') {
             return fiche.getName?.() ?? '';
         }
-        const value = source?.[configured];
-        if (value !== undefined && value !== null && value !== '') {
-            return linkText(value);
+        const entryValue = source?.[configured];
+        if (entryValue !== undefined && entryValue !== null && entryValue !== '') {
+            return linkText(entryValue);
+        }
+        const ficheValue = await fiche.getPropertyValue?.(configured);
+        if (ficheValue !== null && ficheValue !== undefined && ficheValue !== '') {
+            return linkText(ficheValue);
         }
         return fiche.getName?.() ?? '';
     }
