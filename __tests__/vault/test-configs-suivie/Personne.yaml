@@ -1,0 +1,40 @@
+className: "Personne"
+classIcon: "circle-user-round"
+
+properties:
+  suivie:
+    type: "ObjectProperty"
+    # "Suivi" : clé historique utilisée par des fiches avant le renommage
+    aliases: ["Suivie", "Suivi"]
+    title: "Suivie"
+    tooltip: "Suivi des contacts"
+    appendFirst: true
+    properties:
+      date:
+        type: "DateProperty"
+        title: "Date"
+        aliases: ["Date"]
+        icon: "calendar"
+
+      interlocuteur:
+        type: "FileProperty"
+        aliases: ["Interlocuteur"]
+        classes: ["Commercial"]
+        icon: "circle-user-round"
+        title: "Interlocuteur"
+
+      type:
+        type: "SelectProperty"
+        aliases: ["Type"]
+        icon: "send-horizontal"
+        title: "Type de contact"
+        options:
+          - name: "Appel"
+            color: "blue"
+          - name: "Email"
+            color: "green"
+
+      description:
+        type: "TextProperty"
+        aliases: ["Description"]
+        icon: "note-text"
