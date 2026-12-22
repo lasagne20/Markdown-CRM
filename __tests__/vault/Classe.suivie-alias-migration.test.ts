@@ -156,4 +156,26 @@ describe('Classe - migration d\'alias suivie (Suivi -> suivie)', () => {
         expect(Array.isArray(value)).toBe(true);
         expect(value).toHaveLength(2);
     });
+
+    it('refreshAll (bouton "Refresh vault") migre toutes les fiches du vault', async () => {
+        // Une deuxième fiche avec la clé historique
+        metadataStore.set('Pers/Sylvie Martin.md', {
+            classe: 'Personne',
+            Suivi: [{ Date: '2025-04-02', Interlocuteur: ['Sylvie'] }]
+        });
+
+        await vault.refreshAll();
+
+        // Toutes les fiches du store sont migrées (Léo l'était déjà :
+        // la migration est idempotente, pas de nouvel appel pour lui)
+        for (const [, metadata] of metadataStore.entries()) {
+            expect(Array.isArray(metadata.suivie)).toBe(true);
+            expect(metadata.Suivi).toBeUndefined();
+        }
+        // La nouvelle fiche a bien été migrée par refreshAll
+        expect(rendererApp.updateMetadata).toHaveBeenCalledWith(
+            expect.objectContaining({ path: 'Pers/Sylvie Martin.md' }),
+            expect.objectContaining({ suivie: expect.any(Array) })
+        );
+    });
 });
