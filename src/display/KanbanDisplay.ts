@@ -109,14 +109,17 @@ export class KanbanDisplay {
     }
 
     /**
-     * Mode état : une colonne par option de la propriété SelectProperty
-     * (ordre et couleurs des options, vides incluses). Les valeurs sans
-     * option obtiennent une colonne en fin de tableau. Sans définition
-     * de propriété : colonnes par valeurs distinctes dans l'ordre de
-     * première rencontre.
+     * Mode état : une colonne par valeur AUTORISÉE par le filtre de la
+     * source. Sans contradiction possible : si la source filtre groupBy
+     * par equalsAny/equals, seules ces valeurs deviennent des colonnes
+     * (donc un drop n'exclut jamais la fiche du filtre). Valeurs du
+     * filtre hors options : affichées sans couleur. Sans condition de
+     * filtre sur groupBy : toutes les options (vides incluses), et les
+     * valeurs rencontrées hors options obtiennent une colonne en fin.
      */
     private async extractStateColumns(item: any, fiches: any[], groupBy: string): Promise<KanbanColumn[]> {
         const options = this.firstPropertyDef(fiches, groupBy)?.options as any[] | undefined;
+        const allowed = this.stateFilterValues(item, groupBy);
         const columns = new Map<string, KanbanColumn>();
         const order: string[] = [];
         const push = (name: string, color?: string) => {
@@ -125,14 +128,34 @@ export class KanbanDisplay {
                 order.push(name);
             }
         };
-        if (Array.isArray(options)) {
+
+        if (allowed) {
+            // Ordre : celui des options d'abord, puis les valeurs du
+            // filtre hors options (dans l'ordre du filtre)
+            for (const option of options || []) {
+                if (allowed.includes(String(option.name))) {
+                    push(option.name, option.color ? crmColor(option.color) : undefined);
+                }
+            }
+            for (const value of allowed) {
+                const option = options?.find((opt) => String(opt.name) === String(value));
+                if (!columns.has(String(value))) {
+                    push(String(value), option?.color ? crmColor(option.color) : undefined);
+                }
+            }
+        } else if (Array.isArray(options)) {
             for (const option of options) {
                 push(option.name, option.color ? crmColor(option.color) : undefined);
             }
         }
+
         for (const fiche of fiches) {
             const value = linkText(await resolvePropertyValue(fiche, groupBy));
             if (value === null || value === undefined || value === '') {
+                continue;
+            }
+            if (allowed && !allowed.includes(String(value))) {
+                // Hors filtre : aucune colonne ne peut l'accueillir
                 continue;
             }
             const optionColor = options?.find((opt) => opt.name === value)?.color;
@@ -142,6 +165,30 @@ export class KanbanDisplay {
             columns.get(String(value))!.cards.push(card);
         }
         return order.map((name) => columns.get(name)!);
+    }
+
+    /**
+     * Valeurs autorisées sur groupBy par le filtre de la source :
+     * condition equalsAny (liste) ou equals (valeur unique) dans
+     * source.conditions. Null si le filtre ne contraint pas groupBy.
+     */
+    private stateFilterValues(item: any, groupBy: string): string[] | null {
+        const conditions = item?.source?.conditions;
+        if (!Array.isArray(conditions)) {
+            return null;
+        }
+        for (const condition of conditions) {
+            if (condition?.property !== groupBy) {
+                continue;
+            }
+            if (condition.type === 'equalsAny' && Array.isArray(condition.values)) {
+                return condition.values.map((v: any) => String(v));
+            }
+            if (condition.type === 'equals' && condition.value !== undefined && condition.value !== null) {
+                return [String(condition.value)];
+            }
+        }
+        return null;
     }
 
     /**

@@ -139,6 +139,63 @@ describe('KanbanDisplay', () => {
             expect(columnNames(container)).toEqual(['Piste', 'Devis envoyé', 'Payé', 'Inconnu']);
         });
 
+        it('filtre equalsAny sur groupBy : seules ces options deviennent des colonnes', async () => {
+            const defs = { etat: { options: ETAT_OPTIONS } };
+            const fiches = [
+                makeFiche('Actions/A.md', { etat: 'Piste' }, defs),
+                makeFiche('Actions/B.md', { etat: 'Payé' }, defs)
+            ];
+            const { container } = await renderWith(fiches, {
+                ...ITEM_STATE,
+                source: {
+                    class: 'Action',
+                    conditions: [
+                        { property: 'commercial', type: 'equals', value: 'current' },
+                        { property: 'etat', type: 'equalsAny', values: ['Piste', 'Devis envoyé'] }
+                    ]
+                }
+            });
+
+            // Seules les valeurs du filtre, dans l'ordre des options ;
+            // Payé est hors filtre : colonne cachée, carte ignorée
+            expect(columnNames(container)).toEqual(['Piste', 'Devis envoyé']);
+            expect(cardTitles(container, 'Piste')).toEqual(['A']);
+            expect(cardTitles(container, 'Payé')).toEqual([]);
+        });
+
+        it('filtre equalsAny : valeur du filtre hors options affichée sans couleur', async () => {
+            const defs = { etat: { options: ETAT_OPTIONS } };
+            const fiches = [makeFiche('Actions/A.md', { etat: 'Réflexion' }, defs)];
+            const { container } = await renderWith(fiches, {
+                ...ITEM_STATE,
+                source: {
+                    class: 'Action',
+                    conditions: [
+                        { property: 'etat', type: 'equalsAny', values: ['Piste', 'Réflexion'] }
+                    ]
+                }
+            });
+
+            expect(columnNames(container)).toEqual(['Piste', 'Réflexion']);
+            expect(cardTitles(container, 'Réflexion')).toEqual(['A']);
+        });
+
+        it('filtre equals : une seule colonne', async () => {
+            const defs = { etat: { options: ETAT_OPTIONS } };
+            const fiches = [makeFiche('Actions/A.md', { etat: 'Piste' }, defs)];
+            const { container } = await renderWith(fiches, {
+                ...ITEM_STATE,
+                source: {
+                    class: 'Action',
+                    conditions: [
+                        { property: 'etat', type: 'equals', value: 'Piste' }
+                    ]
+                }
+            });
+
+            expect(columnNames(container)).toEqual(['Piste']);
+        });
+
         it('aucune fiche : toutes les colonnes des options, vides', async () => {
             // Sans fiche, la définition vient... de nulle part : le kanban
             // dégrade en une liste vide de colonnes (rien à afficher).
@@ -358,6 +415,25 @@ describe('KanbanDisplay', () => {
 
             expect(cardTitles(container, 'Piste')).toEqual(['A']);
             warn.mockRestore();
+        });
+
+        it('filtre equalsAny : drop reste dans les colonnes autorisées', async () => {
+            const defs = { etat: { options: ETAT_OPTIONS } };
+            const fiche = makeFiche('Actions/A.md', { etat: 'Piste' }, defs);
+            const { container } = await renderWith([fiche], {
+                ...ITEM_STATE,
+                source: {
+                    class: 'Action',
+                    conditions: [
+                        { property: 'etat', type: 'equalsAny', values: ['Piste', 'Devis envoyé'] }
+                    ]
+                }
+            });
+
+            await dropCard(container, 0, 'Devis envoyé');
+
+            expect(fiche.setPropertyValue).toHaveBeenCalledWith('etat', 'Devis envoyé');
+            expect(cardTitles(container, 'Devis envoyé')).toEqual(['A']);
         });
     });
 

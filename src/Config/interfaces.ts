@@ -350,10 +350,12 @@ export interface AgendaDisplayItem extends BaseDisplayItem {
  * Kanban : colonnes de cartes dynamiques. Colonnes = options d'une
  * propriété SelectProperty (groupBy: <propriété>, vides incluses,
  * ordre et couleurs des options) ou créneaux de dates (groupBy: date
- * + dateBuckets from/to en mots-clés de date, premier matché). Les
- * cartes sont les fiches d'une source de table ; tri par date
- * croissante dans chaque colonne. Clic sur une carte = ouvrir la
- * fiche.
+ * + dateBuckets from/to en mots-clés de date, premier matché). En
+ * mode état, si la source filtre groupBy par equalsAny/equals,
+ * seules les valeurs du filtre deviennent des colonnes : un drop ne
+ * peut donc jamais exclure une fiche du filtre. Les cartes sont les
+ * fiches d'une source de table ; tri par date croissante dans chaque
+ * colonne. Clic sur une carte = ouvrir la fiche.
  *
  * Drag & drop d'une carte vers une colonne écrit sur la fiche :
  * mode état -> la valeur de groupBy devient le nom de la colonne ;
