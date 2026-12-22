@@ -3209,3 +3209,116 @@ span.flatpickr-weekday {
 .crm-agenda-undated .crm-agenda-day-header {
     border-bottom-color: var(--text-warning, #e6a23c);
 }
+
+/* ---------------------------------------------------------------- */
+/* Kanban                                                            */
+/* ---------------------------------------------------------------- */
+
+.crm-kanban-container {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.crm-kanban-title {
+    font-weight: 600;
+    color: var(--text-normal);
+}
+
+.crm-kanban-board {
+    display: flex;
+    gap: 10px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+}
+
+.crm-kanban-column {
+    flex: 1 1 220px;
+    min-width: 220px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    background: var(--background-secondary);
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 8px;
+    padding: 8px;
+}
+
+.crm-kanban-column-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 0.85em;
+    font-weight: 600;
+    text-transform: capitalize;
+    padding: 2px 4px;
+    border-bottom: 2px solid var(--crm-kanban-color, var(--background-modifier-border));
+}
+
+.crm-kanban-column-head-name {
+    color: var(--text-normal);
+}
+
+.crm-kanban-column-count {
+    color: var(--text-muted);
+    font-size: 0.9em;
+}
+
+.crm-kanban-card {
+    background: var(--background-primary);
+    border: 1px solid var(--background-modifier-border);
+    border-left: 3px solid var(--crm-kanban-color, var(--background-modifier-border));
+    border-radius: 6px;
+    padding: 6px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.crm-kanban-card-clickable {
+    cursor: pointer;
+}
+
+.crm-kanban-card-clickable:hover {
+    border-color: var(--interactive-accent);
+}
+
+.crm-kanban-card-title {
+    font-size: 0.85em;
+    font-weight: 500;
+    color: var(--text-normal);
+    overflow-wrap: anywhere;
+}
+
+.crm-kanban-card-subtitle {
+    font-size: 0.8em;
+    color: var(--text-muted);
+}
+
+.crm-kanban-badge {
+    align-self: flex-start;
+    font-size: 0.75em;
+    padding: 1px 8px;
+    border-radius: 10px;
+    color: var(--text-on-accent);
+    background: var(--text-muted);
+}
+
+.crm-kanban-badge-red { background: var(--color-red); }
+.crm-kanban-badge-orange { background: var(--color-orange); }
+.crm-kanban-badge-yellow { background: var(--color-yellow); }
+.crm-kanban-badge-green { background: var(--color-green); }
+.crm-kanban-badge-cyan { background: var(--color-cyan); }
+.crm-kanban-badge-blue { background: var(--color-blue); }
+.crm-kanban-badge-purple { background: var(--color-purple); }
+.crm-kanban-badge-pink { background: var(--color-pink); }
+.crm-kanban-badge-black { background: var(--color-black); }
+.crm-kanban-badge-white { background: var(--color-white); color: var(--text-normal); }
+.crm-kanban-badge-gray { background: var(--text-muted); }
+
+.crm-kanban-more {
+    font-size: 0.8em;
+    color: var(--text-muted);
+    padding: 2px 4px;
+}

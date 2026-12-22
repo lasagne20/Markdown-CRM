@@ -1,0 +1,23 @@
+className: "Action"
+classIcon: "smile-plus"
+
+parent:
+  property: "clients"
+  folder: "Actions"
+
+properties:
+  etat:
+    type: "SelectProperty"
+    tooltip: "Etat"
+    options:
+      - name: "Piste"
+        color: "gray"
+      - name: "Devis envoyé"
+        color: "orange"
+      - name: "Payé"
+        color: "green"
+
+  date:
+    type: "DateProperty"
+    tooltip: "Date"
+    icon: "calendar"

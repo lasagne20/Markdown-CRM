@@ -1,5 +1,8 @@
 import { IApp } from '../interfaces/IApp';
 import { resolvePropertyValue } from '../utils/resolvePropertyValue';
+import { parseAgendaDate, dateKey, crmColor, linkText } from './displayUtils';
+
+export { parseAgendaDate };
 
 /**
  * AgendaDisplay : widget agenda multi-vues (mois / semaine / liste).
@@ -29,48 +32,6 @@ export interface AgendaEvent {
 const VIEW_STORAGE_KEY = 'crm-agenda-view';
 const ALL_VIEWS = ['month', 'week', 'list'] as const;
 type AgendaView = typeof ALL_VIEWS[number];
-
-/** Couleurs nommées d'Obsidian → variables CSS du thème */
-const OBSIDIAN_COLORS = new Set([
-    'red', 'orange', 'yellow', 'green', 'cyan', 'blue', 'purple',
-    'pink', 'black', 'white'
-]);
-
-function crmColor(color: string): string {
-    return OBSIDIAN_COLORS.has(color) ? `var(--color-${color})` : color;
-}
-
-/**
- * Parse une valeur de date en Date locale. Formats supportés :
- * "YYYY-MM-DD" (stockage DateProperty), "DD/MM/YYYY", autres chaînes
- * via new Date(). Retourne null si absent/invalide.
- */
-export function parseAgendaDate(value: any): Date | null {
-    if (value === null || value === undefined || value === '') {
-        return null;
-    }
-    if (value instanceof Date) {
-        return isNaN(value.getTime()) ? null : value;
-    }
-    const str = String(value).trim();
-    let m = str.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
-    if (m) {
-        return new Date(+m[1], +m[2] - 1, +m[3]);
-    }
-    m = str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-    if (m) {
-        return new Date(+m[3], +m[2] - 1, +m[1]);
-    }
-    const d = new Date(str);
-    return isNaN(d.getTime()) ? null : d;
-}
-
-/** Clé locale YYYY-MM-DD */
-function dateKey(date: Date): string {
-    const mm = String(date.getMonth() + 1).padStart(2, '0');
-    const dd = String(date.getDate()).padStart(2, '0');
-    return `${date.getFullYear()}-${mm}-${dd}`;
-}
 
 /** Premier jour de la semaine : locale Obsidian (moment), fallback Intl, défaut lundi */
 export function getFirstDayOfWeek(): number {
@@ -104,16 +65,6 @@ export function getFirstDayOfWeek(): number {
 function agendaLocale(): string {
     const moment = (globalThis as any).moment;
     return moment?.locale?.() || (typeof navigator !== 'undefined' ? navigator.language : 'fr-FR');
-}
-
-/** Texte d'un lien [[cible|alias]] → alias sinon cible */
-function linkText(value: any): string {
-    const str = value === null || value === undefined ? '' : String(value).trim();
-    const m = str.match(/^\[\[(.*?)(?:\|([^]]+))?\]\]$/);
-    if (m) {
-        return (m[2] ?? m[1]).trim();
-    }
-    return str;
 }
 
 export class AgendaDisplay {

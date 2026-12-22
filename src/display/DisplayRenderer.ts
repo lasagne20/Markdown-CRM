@@ -9,6 +9,7 @@ import { DynamicMap } from './DynamicMap';
 import { TimelineDisplay, TimelineItem } from './TimelineDisplay';
 import { CircleDisplay, CircleSegment } from './CircleDisplay';
 import { AgendaDisplay } from './AgendaDisplay';
+import { KanbanDisplay } from './KanbanDisplay';
 import { PropertyNavigator } from '../utils/PropertyNavigator';
 import { ConditionManager } from '../Config/ConditionManager';
 import { FormulaProperty } from '../properties/FormulaProperty';
@@ -139,6 +140,9 @@ export class DisplayRenderer {
 
             case 'agenda':
                 return await this.renderAgenda(item as any);
+
+            case 'kanban':
+                return await this.renderKanban(item as any);
 
             default:
                 console.warn(`Unknown display item type: ${(item as any).type}`);
@@ -1036,6 +1040,26 @@ export class DisplayRenderer {
             (source: any, currentInstance?: Classe) => this.getFilesForTable(source, currentInstance)
         );
         container.appendChild(await agenda.render(item, this.context));
+        return container;
+    }
+
+    private async renderKanban(item: any): Promise<HTMLElement | null> {
+        const container = document.createElement('div');
+        container.classList.add('metadata-table-container');
+        if (item.className) {
+            container.classList.add(item.className);
+        }
+
+        if (!item.source) {
+            console.warn('Kanban display item missing source configuration');
+            return container;
+        }
+
+        const kanban = new KanbanDisplay(
+            this.vault.app,
+            (source: any, currentInstance?: Classe) => this.getFilesForTable(source, currentInstance)
+        );
+        container.appendChild(await kanban.render(item, this.context));
         return container;
     }
 

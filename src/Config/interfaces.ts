@@ -68,7 +68,7 @@ export interface TableTotalConfig {
 
 // Base interface for all display items
 interface BaseDisplayItem {
-    type: 'property' | 'button' | 'line' | 'column' | 'tabs' | 'fold' | 'table' | 'number' | 'map' | 'timeline' | 'circle' | 'dataTable' | 'agenda';
+    type: 'property' | 'button' | 'line' | 'column' | 'tabs' | 'fold' | 'table' | 'number' | 'map' | 'timeline' | 'circle' | 'dataTable' | 'agenda' | 'kanban';
     conditions?: Condition[]; // Conditions that must all be true for this item to be displayed
 }
 
@@ -298,7 +298,8 @@ export type DisplayItem =
     | TimelineDisplayItem
     | CircleDisplayItem
     | DataTableDisplayItem
-    | AgendaDisplayItem;
+    | AgendaDisplayItem
+    | KanbanDisplayItem;
 
 /**
  * Agenda : calendrier multi-vues (month / week / list) des événements
@@ -343,6 +344,56 @@ export interface AgendaDisplayItem extends BaseDisplayItem {
     listUndated?: boolean;
     // Pastilles max par case en vue mois (défaut : 4), puis "+N de plus"
     maxEventsPerDay?: number;
+}
+
+/**
+ * Kanban : colonnes de cartes dynamiques. Colonnes = options d'une
+ * propriété SelectProperty (groupBy: <propriété>, vides incluses,
+ * ordre et couleurs des options) ou créneaux de dates (groupBy: date
+ * + dateBuckets from/to en mots-clés de date, premier matché). Les
+ * cartes sont les fiches d'une source de table ; tri par date
+ * croissante dans chaque colonne. Clic sur une carte = ouvrir la
+ * fiche.
+ */
+export interface KanbanDisplayItem extends BaseDisplayItem {
+    type: 'kanban';
+    title?: string;
+    className?: string;
+    // Source de table (class, smartFilter, groups, conditions...)
+    source: {
+        class: string;
+        smartFilter?: string;
+        groups?: any[];
+        conditions?: any[];
+        operator?: 'AND' | 'OR';
+    };
+    // 'date' = mode créneaux ; sinon nom de la propriété SelectProperty
+    groupBy: string;
+    // Propriété portant la date de tri (défaut : "date") ; en mode
+    // date, c'est la date rattachée aux buckets
+    dateProperty?: string;
+    // Mode date uniquement : une colonne par bucket. from/to incluses
+    // (mots-clés today/startOfWeek/endOfWeek... avec offset "+N", ou
+    // dates absolues) ; undated: true capte les fiches sans date.
+    dateBuckets?: {
+        name: string;
+        color?: string;
+        from?: string;
+        to?: string;
+        undated?: boolean;
+    }[];
+    // Personnalisation des cartes
+    card?: {
+        // '_fileName' (défaut) = nom de la fiche ; sinon propriété
+        // (formules OK, ex : "nom")
+        title?: string;
+        // Ligne secondaire (valeur brute de la propriété)
+        subtitle?: string;
+        // Pastille avec la valeur, fond de couleur de l'option
+        badge?: string;
+    };
+    // Cartes max par colonne (défaut : illimité), puis "+N de plus"
+    maxCards?: number;
 }
 
 /**
