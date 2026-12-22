@@ -177,6 +177,31 @@ describe('AgendaDisplay - widget agenda', () => {
             expect(chip14.style.getPropertyValue('--crm-agenda-color')).toBe('');
         });
 
+        it('color: parent.etat = couleur de la propriété de la FICHE (mode entrées)', async () => {
+            // event.color: "parent.etat" -> l'état de l'ACTION (Devis signé,
+            // orange), pas celui de l'entrée d'animation (Confirmée, green).
+            const fiche = makeFiche(
+                'Actions/Action A.md',
+                [{ date: '2026-02-12', etat: 'Confirmée' }],
+                { etat: 'Devis signé' },
+                { etat: { options: [{ name: 'Devis signé', color: 'orange' }] } }
+            );
+            const { container } = await renderWith([fiche], { ...ITEM, event: { color: 'parent.etat' } });
+            gotoMonth(container, 2026, 1);
+
+            const chip = container.querySelector('.crm-agenda-day[data-date="2026-02-12"] .crm-agenda-event') as HTMLElement;
+            expect(chip.style.getPropertyValue('--crm-agenda-color')).toBe('var(--color-orange)');
+        });
+
+        it('color: parent.<prop> sans valeur sur la fiche = pas de couleur', async () => {
+            const fiche = makeFiche('Actions/Action A.md', [{ date: '2026-02-12', etat: 'Confirmée' }]);
+            const { container } = await renderWith([fiche], { ...ITEM, event: { color: 'parent.etat' } });
+            gotoMonth(container, 2026, 1);
+
+            const chip = container.querySelector('.crm-agenda-day[data-date="2026-02-12"] .crm-agenda-event') as HTMLElement;
+            expect(chip.style.getPropertyValue('--crm-agenda-color')).toBe('');
+        });
+
         it('titre de l\'événement = nom de la fiche (_fileName)', async () => {
             const fiche = makeFiche('Actions/Atelier Dolomieu.md', [
                 { date: '2026-02-12', etat: 'Confirmée' }

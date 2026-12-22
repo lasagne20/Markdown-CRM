@@ -195,7 +195,7 @@ export class AgendaDisplay {
                         date,
                         dateKey: date ? dateKey(date) : null,
                         title: await this.eventTitle(item, fiche, entry),
-                        color: this.eventColor(item, objectDef, entry, null),
+                        color: await this.eventColor(item, objectDef, fiche, entry, null),
                         icon: this.eventIcon(item, objectDef),
                         filePath: fiche.getPath?.()
                     });
@@ -211,7 +211,7 @@ export class AgendaDisplay {
                     date,
                     dateKey: date ? dateKey(date) : null,
                     title: await this.eventTitle(item, fiche, fiche),
-                    color: this.eventColor(item, null, fiche, colorValue),
+                    color: await this.eventColor(item, null, fiche, fiche, colorValue),
                     icon: this.eventIcon(item, null, fiche),
                     filePath: fiche.getPath?.()
                 });
@@ -260,11 +260,35 @@ export class AgendaDisplay {
      * Couleur : option SelectProperty correspondant à la valeur.
      * Mode entrées : options de la sous-propriété de l'ObjectProperty ;
      * mode fiches : options de la propriété de la fiche.
+     * Préfixe "parent." (mode entrées) : la propriété est lue sur la
+     * FICHE parente (ex : parent.etat = état de l'Action, coloré par
+     * les options de l'état de l'Action, pas de l'entrée d'animation).
      */
-    private eventColor(item: any, objectDef: any, values: any, rawValue: any): string | undefined {
+    private async eventColor(item: any, objectDef: any, fiche: any, values: any, rawValue: any): Promise<string | undefined> {
         const colorProperty = item.event?.color;
         if (!colorProperty) {
             return undefined;
+        }
+        if (colorProperty.startsWith('parent.')) {
+            const prop = colorProperty.slice('parent.'.length);
+            let value = await fiche?.getPropertyValue?.(prop);
+            if (value === null || value === undefined || value === '') {
+                // Computed properties never live in metadata (formulas)
+                const property = typeof fiche?.getProperty === 'function' ? fiche.getProperty(prop) : null;
+                if (property && typeof property.read === 'function') {
+                    try {
+                        value = await property.read(fiche);
+                    } catch {
+                        value = null;
+                    }
+                }
+            }
+            if (value === null || value === undefined || value === '') {
+                return undefined;
+            }
+            const def = typeof fiche?.getProperty === 'function' ? fiche.getProperty(prop) : null;
+            const option = def?.options?.find((opt: any) => opt.name === value);
+            return option?.color ? crmColor(option.color) : undefined;
         }
         const value = values?.[colorProperty] ?? rawValue;
         if (value === undefined || value === null || value === '') {
