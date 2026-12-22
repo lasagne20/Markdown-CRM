@@ -1,7 +1,7 @@
 ---
 name: release
 description: >-
-  Publie une nouvelle version du plugin obsidian-CRM : bump de version, changelog, build, commit, tag, push GitHub et création de la release avec assets (pour BRAT).
+  Publie une nouvelle version du plugin obsidian-CRM : doc, bump de version, changelog, build, commit, tag, push GitHub et création de la release avec assets (store officiel + BRAT).
 ---
 
 # release
@@ -20,6 +20,15 @@ C:\Users\leodu\Documents\1 - Pro\Test plugin obsidian\.obsidian\plugins\markdown
 - Connaître la version cible (ex. 1.0.4 → 1.0.5) et le contenu du changelog
 
 ## Étapes
+
+### 0. Documentation (obligatoire, avant le bump)
+
+Lister les changelog des commits depuis le dernier tag (`git log --oneline <dernier tag>..HEAD`) et vérifier que la doc les couvre :
+
+- `README.md` : liste des features (section Rich Interface etc.), installation
+- `docs/User-Guide.md` : chaque widget display et chaque option de config nouvelle doit y figurer avec un exemple (config YAML courte)
+
+Si la version ajoute un widget, une option de config ou change un comportement utilisateur → mettre à jour la doc AVANT le bump. Les fichiers modifiés sont commités avec la release (étape 4).
 
 ### 1. Bump de version
 
@@ -75,9 +84,9 @@ git push origin main --follow-tags
 
 Ne pas pousser sur le remote `serveur` (Synology) sans demande explicite.
 
-### 6. Créer la release GitHub (avec assets pour BRAT)
+### 6. Créer la release GitHub (avec assets)
 
-⚠️ **Un tag seul est invisible pour BRAT** : la release GitHub avec ses assets est indispensable pour que BRAT propose la mise à jour.
+⚠️ **Un tag seul ne suffit pas** : la mise à jour du store communautaire Obsidian ET de BRAT lit la release GitHub correspondant à la version du manifest — la release avec ses assets est indispensable pour que la mise à jour soit proposée.
 
 Pas de `gh` CLI sur cette machine. Utiliser le script versionné du plugin :
 
