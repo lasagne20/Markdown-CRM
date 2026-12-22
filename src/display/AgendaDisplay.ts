@@ -1,4 +1,5 @@
 import { IApp } from '../interfaces/IApp';
+import { resolvePropertyValue } from '../utils/resolvePropertyValue';
 
 /**
  * AgendaDisplay : widget agenda multi-vues (mois / semaine / liste).
@@ -236,22 +237,11 @@ export class AgendaDisplay {
         if (entryValue !== undefined && entryValue !== null && entryValue !== '') {
             return linkText(entryValue);
         }
-        const ficheValue = await fiche.getPropertyValue?.(configured);
+        // Fiche : métadonnée puis propriété calculée (property.read),
+        // résolution partagée avec les tables et widgets number.
+        const ficheValue = await resolvePropertyValue(fiche, configured);
         if (ficheValue !== null && ficheValue !== undefined && ficheValue !== '') {
             return linkText(ficheValue);
-        }
-        // Computed properties (FormulaProperty...) never live in metadata:
-        // resolve them via property.read(fiche), like table columns do.
-        const property = typeof fiche.getProperty === 'function' ? fiche.getProperty(configured) : null;
-        if (property && typeof property.read === 'function') {
-            try {
-                const derived = await property.read(fiche);
-                if (derived !== null && derived !== undefined && derived !== '') {
-                    return linkText(derived);
-                }
-            } catch (error) {
-                console.warn('[CRM] AgendaDisplay: failed to read property "' + configured + '" for title', error);
-            }
         }
         return fiche.getName?.() ?? '';
     }
@@ -271,18 +261,9 @@ export class AgendaDisplay {
         }
         if (colorProperty.startsWith('parent.')) {
             const prop = colorProperty.slice('parent.'.length);
-            let value = await fiche?.getPropertyValue?.(prop);
-            if (value === null || value === undefined || value === '') {
-                // Computed properties never live in metadata (formulas)
-                const property = typeof fiche?.getProperty === 'function' ? fiche.getProperty(prop) : null;
-                if (property && typeof property.read === 'function') {
-                    try {
-                        value = await property.read(fiche);
-                    } catch {
-                        value = null;
-                    }
-                }
-            }
+            // Valeur sur la FICHE parente : métadonnée puis propriété
+            // calculée (property.read), résolution partagée.
+            const value = await resolvePropertyValue(fiche, prop);
             if (value === null || value === undefined || value === '') {
                 return undefined;
             }

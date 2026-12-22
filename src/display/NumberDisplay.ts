@@ -5,6 +5,7 @@ import { NumberDisplayItem } from '../Config/interfaces';
 import { Vault } from '../vault/Vault';
 import { Classe } from '../vault/Classe';
 import { PropertyNavigator } from '../utils/PropertyNavigator';
+import { resolvePropertyValue } from '../utils/resolvePropertyValue';
 
 interface NumberDisplayOptions {
     value: number; // valeur à afficher (0-100)
@@ -153,20 +154,13 @@ export class NumberDisplay {
 
                     // FormulaProperty (and similar) compute their value on read() and
                     // are not persisted to the frontmatter unless write=true. When the
-                    // metadata has nothing for a simple property, fall back to reading
-                    // the property itself so formulas contribute to the calculation.
+                    // metadata has nothing for a simple property, re-resolve through
+                    // the shared resolver (metadata then property.read) so formulas
+                    // contribute to the calculation.
                     if ((value === null || value === undefined || (Array.isArray(value) && value.length === 0))
                         && !singlePropertyName.includes('.')
-                        && !singlePropertyName.includes('[')
-                        && typeof (file as any).getProperty === 'function') {
-                        const prop = (file as any).getProperty(singlePropertyName);
-                        if (prop && typeof prop.read === 'function') {
-                            try {
-                                value = await prop.read(file);
-                            } catch (error) {
-                                console.warn(`Error reading property ${singlePropertyName} from file:`, error);
-                            }
-                        }
+                        && !singlePropertyName.includes('[')) {
+                        value = await resolvePropertyValue(file as any, singlePropertyName);
                     }
 
                     // Handle arrays (from filter expressions like "partenariats.filter().montant")

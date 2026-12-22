@@ -2,6 +2,7 @@ import { Classe } from '../vault/Classe';
 import { Vault } from '../vault/Vault';
 import { TableSourceConfig, TableColumnConfig, TableTotalConfig } from '../Config/interfaces';
 import { PropertyNavigator } from '../utils/PropertyNavigator';
+import { resolvePropertyValue } from '../utils/resolvePropertyValue';
 
 /**
  * Table configuration interface
@@ -1178,29 +1179,10 @@ export class DynamicTable {
             return item[subPropertyName];
         }
         
-        // If no dots, use regular getPropertyValue
+        // If no dots: metadata first, then property.read() fallback for
+        // computed properties (formulas, derived dates) — shared resolver
         if (!propertyPath.includes('.')) {
-            const value = await file.getPropertyValue(propertyPath);
-
-            // Fallback to the property itself when the stored metadata is empty:
-            // computed properties (e.g. RangeDateProperty with derivedFrom, or
-            // FormulaProperty) resolve their value in read(), not in the metadata.
-            if ((value === null || value === undefined || value === '')
-                && typeof file.getProperty === 'function') {
-                const property = file.getProperty(propertyPath);
-                if (property && typeof property.read === 'function') {
-                    try {
-                        const derived = await property.read(file);
-                        if (derived !== null && derived !== undefined) {
-                            return derived;
-                        }
-                    } catch (error) {
-                        console.warn(`Error reading property ${propertyPath} from file:`, error);
-                    }
-                }
-            }
-
-            return value;
+            return await resolvePropertyValue(file, propertyPath);
         }
 
         // Check for filter syntax: array.filter(property=value).targetProperty
