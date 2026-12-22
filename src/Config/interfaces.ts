@@ -354,6 +354,13 @@ export interface AgendaDisplayItem extends BaseDisplayItem {
  * cartes sont les fiches d'une source de table ; tri par date
  * croissante dans chaque colonne. Clic sur une carte = ouvrir la
  * fiche.
+ *
+ * Drag & drop d'une carte vers une colonne écrit sur la fiche :
+ * mode état -> la valeur de groupBy devient le nom de la colonne ;
+ * mode date -> dateProperty reçoit une date concrète dérivée du
+ * bucket (borne from, sinon to — ex : "Cette semaine" -> tomorrow,
+ * "Plus tard" -> endOfWeek+1 = lundi suivant) ; un bucket undated
+ * efface la date. Le plateau se re-rend localement.
  */
 export interface KanbanDisplayItem extends BaseDisplayItem {
     type: 'kanban';

@@ -28,6 +28,10 @@ interface KanbanCard {
     color?: string;
     date: Date | null;
     filePath?: string;
+    // Portée pour le drag & drop : écriture + re-extraction
+    fiche: any;
+    // Colonne courante (no-op si drop sur la même)
+    column?: string;
 }
 
 interface KanbanColumn {
@@ -41,6 +45,11 @@ export class KanbanDisplay {
     private resolveFiles: (source: any, currentInstance?: any) => Promise<any[]>;
 
     private container!: HTMLElement;
+    private board!: HTMLElement;
+    private item: any;
+    private fiches: any[] = [];
+    // Carte en cours de déplacement (dragstart -> drop)
+    private draggedCard: KanbanCard | null = null;
 
     constructor(
         app: IApp,
@@ -51,8 +60,8 @@ export class KanbanDisplay {
     }
 
     async render(item: any, currentInstance?: any): Promise<HTMLElement> {
-        const fiches = await this.resolveFiles(item.source, currentInstance);
-        const columns = await this.extractColumns(item, fiches);
+        this.item = item;
+        this.fiches = await this.resolveFiles(item.source, currentInstance);
 
         this.container = document.createElement('div');
         this.container.classList.add('crm-kanban-container');
@@ -66,13 +75,25 @@ export class KanbanDisplay {
             this.container.appendChild(title);
         }
 
+        this.board = document.createElement('div');
+        this.board.classList.add('crm-kanban-board');
+        this.container.appendChild(this.board);
+        await this.renderBoard();
+        return this.container;
+    }
+
+    /** (Re)construit le plateau à partir des fiches mémorisées */
+    private async renderBoard(): Promise<void> {
+        const columns = await this.extractColumns(this.item, this.fiches);
         const board = document.createElement('div');
         board.classList.add('crm-kanban-board');
         for (const column of columns) {
-            board.appendChild(this.renderColumn(item, column));
+            board.appendChild(this.renderColumn(this.item, column));
         }
-        this.container.appendChild(board);
-        return this.container;
+        if (this.board.parentNode) {
+            this.board.parentNode.replaceChild(board, this.board);
+        }
+        this.board = board;
     }
 
     // ------------------------------------------------------------------
@@ -117,6 +138,7 @@ export class KanbanDisplay {
             const optionColor = options?.find((opt) => opt.name === value)?.color;
             push(String(value), optionColor ? crmColor(optionColor) : undefined);
             const card = await this.extractCard(item, fiche);
+            card.column = String(value);
             columns.get(String(value))!.cards.push(card);
         }
         return order.map((name) => columns.get(name)!);
@@ -140,6 +162,7 @@ export class KanbanDisplay {
             const card = await this.extractCard(item, fiche);
             for (let i = 0; i < buckets.length; i++) {
                 if (this.bucketMatches(buckets[i], card.date)) {
+                    card.column = buckets[i].name;
                     columns[i].cards.push(card);
                     break;
                 }
@@ -227,7 +250,8 @@ export class KanbanDisplay {
             badge,
             badgeColorClass,
             date: parseAgendaDate(rawDate),
-            filePath: fiche.getPath?.()
+            filePath: fiche.getPath?.(),
+            fiche
         };
     }
 
@@ -238,6 +262,20 @@ export class KanbanDisplay {
     private renderColumn(item: any, column: KanbanColumn): HTMLElement {
         const col = document.createElement('div');
         col.classList.add('crm-kanban-column');
+
+        // Drag & drop : survol autorisé + drop écrit la nouvelle valeur
+        col.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            col.classList.add('crm-kanban-column-over');
+        });
+        col.addEventListener('dragleave', () => {
+            col.classList.remove('crm-kanban-column-over');
+        });
+        col.addEventListener('drop', (e) => {
+            e.preventDefault();
+            col.classList.remove('crm-kanban-column-over');
+            void this.handleDrop(column);
+        });
 
         const head = document.createElement('div');
         head.classList.add('crm-kanban-column-head');
@@ -316,6 +354,82 @@ export class KanbanDisplay {
             };
         }
 
+        // Drag & drop : la carte est déplaçable vers une autre colonne
+        el.draggable = true;
+        el.addEventListener('dragstart', (e) => {
+            this.draggedCard = card;
+            el.classList.add('crm-kanban-card-dragging');
+            try {
+                e.dataTransfer?.setData?.('text/plain', card.title);
+                if (e.dataTransfer) {
+                    e.dataTransfer.effectAllowed = 'move';
+                }
+            } catch {
+                // Noop (environnements sans dataTransfer)
+            }
+        });
+        el.addEventListener('dragend', () => {
+            this.draggedCard = null;
+            el.classList.remove('crm-kanban-card-dragging');
+        });
+
         return el;
+    }
+
+    // ------------------------------------------------------------------
+    // Drag & drop : écriture de la nouvelle valeur
+    // ------------------------------------------------------------------
+
+    /**
+     * Drop d'une carte sur une colonne.
+     * - Mode état : écrit le nom de la colonne dans la propriété groupBy.
+     * - Mode date : écrit une date concrète dérivée du bucket — sa
+     *   borne from si définie (ex : "Cette semaine" -> tomorrow,
+     *   "Plus tard" -> endOfWeek+1 = lundi suivant), sinon sa borne
+     *   to ; un bucket undated efface la date (null).
+     * No-op si la carte est déjà dans la colonne ou si la fiche n'a
+     * pas de setPropertyValue. Le plateau est re-rendu localement
+     * (les fiches ne sont pas re-résolues).
+     */
+    private async handleDrop(column: KanbanColumn): Promise<void> {
+        const card = this.draggedCard;
+        if (!card || card.column === column.name) {
+            return;
+        }
+        const groupBy = this.item.groupBy;
+        let value: any;
+        if (groupBy === 'date') {
+            const bucket = (this.item.dateBuckets || []).find((b: any) => b.name === column.name);
+            if (!bucket) {
+                return;
+            }
+            if (bucket.undated) {
+                value = null;
+            } else {
+                const boundary = resolveDateBoundary(bucket.from ?? bucket.to);
+                if (!boundary) {
+                    return;
+                }
+                value = dateKey(boundary);
+            }
+        } else {
+            value = column.name;
+        }
+        const fiche = card.fiche;
+        if (!fiche || typeof fiche.setPropertyValue !== 'function') {
+            console.warn('[CRM] KanbanDisplay: cannot drop, fiche has no setPropertyValue');
+            return;
+        }
+        try {
+            await fiche.setPropertyValue(
+                groupBy === 'date' ? (this.item.dateProperty || 'date') : groupBy,
+                value
+            );
+        } catch (error) {
+            console.warn('[CRM] KanbanDisplay: drop write failed for "' + card.title + '"', error);
+            return;
+        }
+        this.draggedCard = null;
+        await this.renderBoard();
     }
 }

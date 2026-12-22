@@ -30,7 +30,11 @@ function makeFiche(
         getName: () => name,
         getPath: () => filePath,
         getPropertyValue: async (p: string) => props[p] ?? null,
-        getProperty: (p: string) => defs[p] ?? null
+        getProperty: (p: string) => defs[p] ?? null,
+        setPropertyValue: jest.fn(async (p: string, v: any) => {
+            props[p] = v === null ? undefined : v;
+            if (v === null) { delete props[p]; }
+        })
     };
 }
 
@@ -262,6 +266,98 @@ describe('KanbanDisplay', () => {
             const more = columnCards(container, 'Piste');
             const col = container.querySelector('.crm-kanban-column') as HTMLElement;
             expect(col.querySelector('.crm-kanban-more')?.textContent).toContain('+1');
+        });
+    });
+
+    describe('drag & drop', () => {
+        /** Simule un drag & drop carte -> colonne (events sans dataTransfer) */
+        async function dropCard(container: HTMLElement, cardIndex: number, columnName: string): Promise<void> {
+            const cards = Array.from(container.querySelectorAll('.crm-kanban-card')) as HTMLElement[];
+            cards[cardIndex].dispatchEvent(new Event('dragstart', { bubbles: true }));
+            const col = Array.from(container.querySelectorAll('.crm-kanban-column'))
+                .find((c) => c.querySelector('.crm-kanban-column-head-name')?.textContent === columnName) as HTMLElement;
+            col.dispatchEvent(new Event('drop', { bubbles: true }));
+            // Le drop écrit puis re-rend de façon asynchrone
+            await new Promise(resolve => setTimeout(resolve, 0));
+        }
+
+        it('mode état : drop sur une colonne écrit l\'option et déplace la carte', async () => {
+            const defs = { etat: { options: ETAT_OPTIONS } };
+            const fiche = makeFiche('Actions/A.md', { etat: 'Piste' }, defs);
+            const { container } = await renderWith([fiche]);
+
+            await dropCard(container, 0, 'Devis envoyé');
+
+            expect(fiche.setPropertyValue).toHaveBeenCalledWith('etat', 'Devis envoyé');
+            expect(cardTitles(container, 'Devis envoyé')).toEqual(['A']);
+            expect(cardTitles(container, 'Piste')).toEqual([]);
+        });
+
+        it('mode état : drop sur sa propre colonne = no-op (pas d\'écriture)', async () => {
+            const defs = { etat: { options: ETAT_OPTIONS } };
+            const fiche = makeFiche('Actions/A.md', { etat: 'Piste' }, defs);
+            const { container } = await renderWith([fiche]);
+
+            await dropCard(container, 0, 'Piste');
+
+            expect(fiche.setPropertyValue).not.toHaveBeenCalled();
+        });
+
+        it('mode date : drop sur "Cette semaine" écrit demain (borne from du bucket)', async () => {
+            const fiche = makeFiche('Personnes/A.md', { prochaineRelance: isoOffset(-10) });
+            const { container } = await renderWith([fiche], ITEM_DATE);
+
+            await dropCard(container, 0, 'Cette semaine');
+
+            expect(fiche.setPropertyValue).toHaveBeenCalledWith('prochaineRelance', isoOffset(1));
+            expect(cardTitles(container, 'Cette semaine')).toEqual(['A']);
+        });
+
+        it('mode date : drop sur "Plus tard" écrit le lundi suivant (endOfWeek+1)', async () => {
+            const fiche = makeFiche('Personnes/A.md', { prochaineRelance: isoOffset(0) });
+            const { container } = await renderWith([fiche], ITEM_DATE);
+
+            // Lundi de la semaine suivante (startOfWeek fixé à lundi)
+            const now = new Date();
+            const delta = (now.getDay() - 1 + 7) % 7;
+            const nextMonday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - delta + 7);
+            const mm = String(nextMonday.getMonth() + 1).padStart(2, '0');
+            const dd = String(nextMonday.getDate()).padStart(2, '0');
+            const expected = `${nextMonday.getFullYear()}-${mm}-${dd}`;
+
+            await dropCard(container, 0, 'Plus tard');
+
+            expect(fiche.setPropertyValue).toHaveBeenCalledWith('prochaineRelance', expected);
+        });
+
+        it('mode date : drop sur "Sans date" efface la date (null)', async () => {
+            const fiche = makeFiche('Personnes/A.md', { prochaineRelance: isoOffset(0) });
+            const { container } = await renderWith([fiche], ITEM_DATE);
+
+            await dropCard(container, 0, 'Sans date');
+
+            expect(fiche.setPropertyValue).toHaveBeenCalledWith('prochaineRelance', null);
+            expect(cardTitles(container, 'Sans date')).toEqual(['A']);
+        });
+
+        it('fiche sans setPropertyValue : drop sans crash, pas de déplacement', async () => {
+            const defs = { etat: { options: ETAT_OPTIONS } };
+            const raw = {
+                name: 'Action',
+                getName: () => 'A',
+                getPath: () => 'Actions/A.md',
+                getPropertyValue: async (p: string) => (p === 'etat' ? 'Piste' : null),
+                getProperty: (p: string) => defs[p] ?? null
+            };
+            const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+            const resolver = jest.fn(async () => [raw]);
+            const display = new KanbanDisplay(mockApp as any, resolver);
+            const container = await display.render(ITEM_STATE, undefined);
+
+            await dropCard(container, 0, 'Devis envoyé');
+
+            expect(cardTitles(container, 'Piste')).toEqual(['A']);
+            warn.mockRestore();
         });
     });
 
