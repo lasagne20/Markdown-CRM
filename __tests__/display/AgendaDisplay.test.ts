@@ -189,11 +189,14 @@ describe('AgendaDisplay - widget agenda', () => {
 
         it('titre = propriété de la FICHE (formula) quand l\'entrée ne l\'a pas', async () => {
             // event.title: nom → FormulaProperty "nom" de l'Action
-            // (nom de fichier épuré du préfixe "date - Action - ")
+            // (nom de fichier épuré du préfixe "date - Action - ").
+            // Une formule n'est JAMAIS dans les métadonnées : la valeur
+            // vient de property.read(fiche), comme les colonnes de table.
             const fiche = makeFiche(
                 'Actions/2026-02-12 - Action - Marché de Noël.md',
                 [{ date: '2026-02-12', etat: 'Confirmée' }],
-                { nom: 'Marché de Noël' }
+                {}, // rien dans les métadonnées
+                { nom: { read: async () => 'Marché de Noël' } }
             );
             const { container } = await renderWith([fiche], { ...ITEM, event: { title: 'nom', color: 'etat' } });
             gotoMonth(container, 2026, 1);

@@ -240,6 +240,19 @@ export class AgendaDisplay {
         if (ficheValue !== null && ficheValue !== undefined && ficheValue !== '') {
             return linkText(ficheValue);
         }
+        // Computed properties (FormulaProperty...) never live in metadata:
+        // resolve them via property.read(fiche), like table columns do.
+        const property = typeof fiche.getProperty === 'function' ? fiche.getProperty(configured) : null;
+        if (property && typeof property.read === 'function') {
+            try {
+                const derived = await property.read(fiche);
+                if (derived !== null && derived !== undefined && derived !== '') {
+                    return linkText(derived);
+                }
+            } catch (error) {
+                console.warn('[CRM] AgendaDisplay: failed to read property "' + configured + '" for title', error);
+            }
+        }
         return fiche.getName?.() ?? '';
     }
 
