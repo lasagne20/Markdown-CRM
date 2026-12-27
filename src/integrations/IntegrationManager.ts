@@ -153,12 +153,24 @@ export class IntegrationManager {
         const authHeaders = await auth.getHeaders();
         Object.assign(headers, authHeaders);
 
+        // Champs résolvant en chaîne vide -> omis (les APIs attendent
+        // l'absence du champ plutôt que "" pour les champs optionnels/
+        // nullables ; ex: sender non configuré, email absent)
+        const resolvedBody: any = hasBody ? resolver.resolveObject(spec.body) : undefined;
+        if (resolvedBody && typeof resolvedBody === 'object' && !Array.isArray(resolvedBody)) {
+            for (const key of Object.keys(resolvedBody)) {
+                if (resolvedBody[key] === '') {
+                    delete resolvedBody[key];
+                }
+            }
+        }
+
         const raw = await this.transport.request({
             method: spec.method,
             url,
             headers,
             query: Object.keys(query).length > 0 ? query : undefined,
-            body: hasBody ? resolver.resolveObject(spec.body) : undefined
+            body: hasBody ? resolvedBody : undefined
         });
 
         return { value: this.extractValue(spec, raw), raw };
@@ -182,8 +194,21 @@ export class IntegrationManager {
         }
 
         if (result.raw.status >= 400) {
+            // Détail de la réponse API inclus dans l'erreur : sans lui,
+            // un 400 (champ invalide, champ manquant) est indéboguable
+            let detail = '';
+            const data = result.raw.data;
+            if (data) {
+                try {
+                    detail = ' — ' + (typeof data === 'string'
+                        ? data.slice(0, 500)
+                        : JSON.stringify(data).slice(0, 500));
+                } catch {
+                    detail = '';
+                }
+            }
             throw new Error(
-                `Integration ${config.name}: HTTP ${result.raw.status} on ${spec.method} ${spec.path}`
+                `Integration ${config.name}: HTTP ${result.raw.status} on ${spec.method} ${spec.path}${detail}`
             );
         }
 

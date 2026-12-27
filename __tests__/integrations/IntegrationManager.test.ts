@@ -207,10 +207,10 @@ describe('IntegrationManager - invoicing', () => {
         });
 
         // Client créé avec external_id = valeur brute de la propriété institution
+        // (email vide -> champ omis : l'API attend l'absence, pas "")
         const createCustomer = calls.find(c => c.url.endsWith('/customers/') && c.method === 'POST');
         expect(createCustomer?.body).toEqual({
             name: 'Mairie de Grenoble',
-            email: '',
             external_id: '[[Mairie de Grenoble]]'
         });
 
@@ -511,5 +511,75 @@ describe('IntegrationManager - customerLink explicite (client sélectionné dans
         const updated = value.find((e: any) => e.financeur === '[[Mairie de Grenoble]]');
         expect(updated.devis).toBe('Documents/Facturation/Devis-DEV-2026-003-Mairie de Grenoble.pdf');
         expect(updated.iptId).toBe(90);
+    });
+});
+
+describe('IntegrationManager - corps HTTP robustes', () => {
+    it('omet les champs du body qui résolvent en chaîne vide (sender non configuré)', async () => {
+        const files = [
+            { path: 'cfg/Integrations/IpaidThat.yaml', basename: 'IpaidThat', extension: 'yaml' }
+        ];
+        const app: any = {
+            listFiles: jest.fn().mockResolvedValue(files),
+            readFile: jest.fn().mockImplementation(async (f: any) => f.basename === 'IpaidThat' ? IPAIDTHAT_YAML : null),
+            // senderId absent des settings -> "{settings.senderId}" -> ""
+            getSetting: jest.fn().mockImplementation((key: string) =>
+                key === 'integrations.IpaidThat.refreshToken' ? 'REFRESH_X' : undefined)
+        };
+        const calls: any[] = [];
+        const transport = {
+            request: jest.fn(async (req: any) => {
+                calls.push(req);
+                if (req.url === 'https://auth.example.com/refresh/') {
+                    return { status: 200, data: { access: 'A' } };
+                }
+                if (req.method === 'GET' && req.url.endsWith('/customers/')) {
+                    return { status: 200, data: { count: 1, results: [{ id: 42, name: 'Mairie de Grenoble' }] } };
+                }
+                if (req.method === 'POST' && req.url.endsWith('/invoices/')) {
+                    return { status: 201, data: { id: 95, status: 'draft' } };
+                }
+                return { status: 404, data: {} };
+            })
+        };
+        const loader = new IntegrationConfigLoader('cfg/Integrations', { app } as any);
+        const manager = new IntegrationManager(app, loader, transport as any);
+
+        await manager.executeFlow('IpaidThat', 'generateQuote', {
+            instance: buildInstance(),
+            with: { customer: 'institution' },
+            customerLink: '[[Mairie de Grenoble]]',
+            lines: []
+        });
+
+        const createQuote = calls.find(c => c.method === 'POST' && c.url.endsWith('/invoices/'));
+        expect(createQuote?.body).toEqual({
+            type: 'quote',
+            customer: '42',
+            issue_date: expect.any(String)
+            // pas de clé "sender" : résolu en "" -> omis
+        });
+        expect(createQuote?.body).not.toHaveProperty('sender');
+    });
+
+    it('inclut le détail de la réponse API dans l erreur HTTP', async () => {
+        const { manager, routes } = buildManager();
+        routes.push(
+            { match: c => c.url === 'https://auth.example.com/refresh/', respond: () => ({ status: 200, data: { access: 'A' } }) },
+            { match: c => c.method === 'GET' && c.url.endsWith('/customers/'), respond: () => ({ status: 200, data: { count: 1, results: [{ id: 42 }] } }) },
+            {
+                match: c => c.method === 'POST' && c.url.endsWith('/invoices/'),
+                respond: () => ({
+                    status: 400,
+                    data: { sender: ['A valid integer is required.'] }
+                })
+            }
+        );
+
+        await expect(manager.executeFlow('IpaidThat', 'generateQuote', {
+            instance: buildInstance(),
+            with: { customer: 'institution' },
+            lines: []
+        })).rejects.toThrow(/sender.*valid integer|valid integer.*sender/);
     });
 });
