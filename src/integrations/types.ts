@@ -50,6 +50,12 @@ export interface EndpointSpec {
     response?: 'json' | 'html' | 'binary';
     pick?: string;                    // extraction dans la réponse : "results[0]"
     extract?: string;                  // idem pick (alias sémantique pour chat etc.)
+    /**
+     * Normalisation d'un tableau pické : chaque élément devient un objet
+     * résolu avec des placeholders {item.*}.
+     * Ex: name: "{item.nom_complet}", siret: "{item.siege.siret}"
+     */
+    map?: Record<string, string>;
 }
 
 export interface AuthConfig {
@@ -70,7 +76,6 @@ export interface AuthConfig {
 }
 
 export interface OperationsConfig {
-    customer?: { match?: EndpointSpec; create?: EndpointSpec };
     quote?: {
         create?: EndpointSpec;
         update?: EndpointSpec;
@@ -80,6 +85,8 @@ export interface OperationsConfig {
         delete?: EndpointSpec;
     };
     sender?: { list?: EndpointSpec };
+    company?: { search?: EndpointSpec };
+    customer?: { match?: EndpointSpec; create?: EndpointSpec; update?: EndpointSpec };
     line?: { create?: EndpointSpec; update?: EndpointSpec; delete?: EndpointSpec };
     sync?: { list?: EndpointSpec; id?: string; status?: string };
     chat?: EndpointSpec;
@@ -121,6 +128,8 @@ export interface FlowParams {
     with?: Record<string, any>;
     /** Lien client explicite (sélection dans le modal) : prime sur with.customer */
     customerLink?: string;
+    /** Données client enrichies (siret, adresse...) : priment sur la note liée */
+    customerData?: Record<string, any>;
     lines?: Array<{ name: string; unitPrice: string; quantity?: string; unit?: string; taxPercent?: string }>;
     quote?: any;
     customer?: any;

@@ -37,6 +37,55 @@ function cleanLinkName(link: string): string {
     return String(link);
 }
 
+/** Chemin de fichier d'un wikilink ("[[a/b|X]]" -> "a/b.md") */
+function linkToPath(link: string): string {
+    const match = String(link).match(/\[\[([^\]|]+)(?:\|[^\]]+)?\]\]/);
+    const raw = match ? match[1].trim() : String(link).trim();
+    return /\.[a-zA-Z0-9]+$/.test(raw) ? raw : `${raw}.md`;
+}
+
+/** Lit une clé de métadonnées en essayant les alias de casse */
+function metadataValue(metadata: Record<string, any>, keys: string[]): any {
+    for (const key of keys) {
+        if (metadata[key] !== undefined && metadata[key] !== null && metadata[key] !== '') {
+            return metadata[key];
+        }
+    }
+    return '';
+}
+
+/**
+ * Résout les données client depuis la note liée (ex: fiche
+ * Institution) : name, email, siret, address, zip, city.
+ * Retourne null si la note est introuvable.
+ */
+export async function resolveCustomerData(
+    app: any,
+    link: string
+): Promise<Record<string, any> | null> {
+    if (!app?.getFile || !app?.getMetadata || !link) {
+        return null;
+    }
+
+    const path = linkToPath(link);
+    const file = await app.getFile(path);
+    if (!file) {
+        return null;
+    }
+
+    const metadata = await app.getMetadata(file);
+
+    return {
+        name: cleanLinkName(link),
+        email: metadataValue(metadata, ['email', 'Email']),
+        siret: metadataValue(metadata, ['siret', 'Siret', 'SIRET']),
+        address: metadataValue(metadata, ['adresse', 'Adresse', 'address']),
+        zip: metadataValue(metadata, ['codePostal', 'CodePostal', 'Code postal']),
+        city: metadataValue(metadata, ['ville', 'Ville', 'commune']),
+        path
+    };
+}
+
 export class IntegrationManager {
     private configs = new Map<string, IntegrationConfig>();
     private authManagers = new Map<string, AuthManager>();
@@ -87,6 +136,8 @@ export class IntegrationManager {
                 return this.validateQuote(config, params);
             case 'listSenders':
                 return this.listSenders(config, params);
+            case 'lookupCompany':
+                return this.lookupCompany(config, params);
             case 'chat':
                 return this.chat(config, params);
             default:
@@ -221,13 +272,23 @@ export class IntegrationManager {
         if (spec.response === 'binary') {
             return raw.bytes;
         }
+        let value: any = raw.data;
         if (spec.pick) {
-            return pickPath(raw.data, spec.pick);
+            value = pickPath(raw.data, spec.pick);
+        } else if (spec.extract) {
+            value = pickPath(raw.data, spec.extract);
         }
-        if (spec.extract) {
-            return pickPath(raw.data, spec.extract);
+
+        // Normalisation : chaque élément du tableau pické devient un
+        // objet résolu avec les placeholders {item.*}
+        if (spec.map && Array.isArray(value)) {
+            return value.map(item => {
+                const resolver = new PlaceholderResolver({ item });
+                return resolver.resolveObject(spec.map!);
+            });
         }
-        return raw.data;
+
+        return value;
     }
 
     // ------------------------------------------------------------------
@@ -268,6 +329,13 @@ export class IntegrationManager {
     // Flow invoicing : generateQuote
     // ------------------------------------------------------------------
 
+    /** Une donnée de localisation/SIRET est-elle présente (justifie un PATCH) ? */
+    private hasLocationData(customerData: Record<string, any>): boolean {
+        return Boolean(
+            customerData.siret || customerData.address || customerData.zip || customerData.city
+        );
+    }
+
     private async generateQuote(config: IntegrationConfig, params: FlowParams): Promise<any> {
         const customerSpec = config.operations.customer!;
         const quoteSpec = config.operations.quote!;
@@ -286,15 +354,30 @@ export class IntegrationManager {
             );
         }
 
+        // Données client enrichies (siret, adresse) : explicites depuis le
+        // modal, sinon résolues depuis la note Institution liée
+        const customerData = params.customerData ??
+            (await resolveCustomerData(this.app, customerLink)) ?? {};
+
         const context: Record<string, any> = {
             ...(await this.buildContext(config, params)),
             externalId: customerLink,
-            institution: { name: cleanLinkName(customerLink), link: customerLink, email: '' }
+            institution: {
+                name: cleanLinkName(customerLink),
+                link: customerLink,
+                email: customerData.email || ''
+            },
+            customerData
         };
 
-        // Find-or-create du client (external_id déterministe)
+        // Find-or-create du client (external_id déterministe) ; un client
+        // existant est mis à jour (PATCH) s'il manque des données de localisation
         let customer = (await this.call(config, customerSpec.match!, context)).value;
-        if (!customer) {
+        if (customer) {
+            if (customerSpec.update && this.hasLocationData(customerData)) {
+                await this.call(config, customerSpec.update!, { ...context, customer });
+            }
+        } else {
             customer = (await this.call(config, customerSpec.create!, context)).value;
         }
 
@@ -369,6 +452,26 @@ export class IntegrationManager {
 
         const context = await this.buildContext(config, params);
         return (await this.call(config, listSpec, context)).value;
+    }
+
+    // ------------------------------------------------------------------
+    // Flow lookupCompany (recherche SIRET, ex: API Recherche d'entreprises)
+    // ------------------------------------------------------------------
+
+    private async lookupCompany(config: IntegrationConfig, params: FlowParams): Promise<any> {
+        const searchSpec = config.operations.company?.search;
+        if (!searchSpec) {
+            throw new Error(
+                `Integration ${config.name}: lookupCompany requires company.search operation`
+            );
+        }
+
+        const context = {
+            ...(await this.buildContext(config, params)),
+            query: params.query
+        };
+
+        return (await this.call(config, searchSpec, context)).value;
     }
 
     // ------------------------------------------------------------------
