@@ -405,13 +405,23 @@ describe('KanbanDisplay', () => {
         });
 
         it('mode date : drop sur "Cette semaine" écrit demain (borne from du bucket)', async () => {
-            const fiche = makeFiche('Personnes/A.md', { prochaineRelance: isoOffset(-10) });
-            const { container } = await renderWith([fiche], ITEM_DATE);
+            // Horloge figée un mardi : "demain" reste dans la semaine
+            // courante. Un vrai dimanche, le bucket "Cette semaine"
+            // (from: tomorrow, to: endOfWeek) serait vide et le test
+            // échouerait selon le jour d'exécution.
+            jest.useFakeTimers({ doNotFake: ['setTimeout'] });
+            jest.setSystemTime(new Date('2026-12-22T12:00:00'));
+            try {
+                const fiche = makeFiche('Personnes/A.md', { prochaineRelance: isoOffset(-10) });
+                const { container } = await renderWith([fiche], ITEM_DATE);
 
-            await dropCard(container, 0, 'Cette semaine');
+                await dropCard(container, 0, 'Cette semaine');
 
-            expect(fiche.setPropertyValue).toHaveBeenCalledWith('prochaineRelance', isoOffset(1));
-            expect(cardTitles(container, 'Cette semaine')).toEqual(['A']);
+                expect(fiche.setPropertyValue).toHaveBeenCalledWith('prochaineRelance', isoOffset(1));
+                expect(cardTitles(container, 'Cette semaine')).toEqual(['A']);
+            } finally {
+                jest.useRealTimers();
+            }
         });
 
         it('mode date : drop sur "Plus tard" écrit le lundi suivant (endOfWeek+1)', async () => {
