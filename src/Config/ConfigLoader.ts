@@ -451,12 +451,21 @@ export class ConfigLoader {
 
     /**
      * Get all available class configurations
+     *
+     * Seuls les fichiers .yaml de PREMIER NIVEAU du dossier de config
+     * sont des classes. Les sous-dossiers (Integrations/, Templates
+     * devis/, data/...) contiennent d'autres fichiers de configuration
+     * (intégrations d'outils, templates de devis...) : les charger
+     * comme des classes casserait l'initialisation du vault.
      */
     async getAllClassNames(): Promise<string[]> {
-        // This would scan the config directory for .yaml files
-        // For now, return a hardcoded list based on existing classes
+        const prefix = this.configPath.replace(/\/+$/, '') + '/';
         const configFiles = (await this.vault.app.listFiles())
-            .filter((file : IFile) => file.path.startsWith(this.configPath) && file.extension === 'yaml')
+            .filter((file : IFile) =>
+                file.path.startsWith(prefix) &&
+                file.extension === 'yaml' &&
+                // pas de sous-dossier : le chemin relatif ne contient pas de '/'
+                !file.path.slice(prefix.length).includes('/'))
             .map(file => file.basename.replace('.yaml', ''));
         return configFiles;
     }
