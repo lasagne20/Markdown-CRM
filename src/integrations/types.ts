@@ -79,6 +79,7 @@ export interface OperationsConfig {
         pdf?: EndpointSpec;
         delete?: EndpointSpec;
     };
+    sender?: { list?: EndpointSpec };
     line?: { create?: EndpointSpec; update?: EndpointSpec; delete?: EndpointSpec };
     sync?: { list?: EndpointSpec; id?: string; status?: string };
     chat?: EndpointSpec;

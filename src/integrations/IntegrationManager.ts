@@ -85,6 +85,8 @@ export class IntegrationManager {
                 return this.deleteQuote(config, params);
             case 'validateQuote':
                 return this.validateQuote(config, params);
+            case 'listSenders':
+                return this.listSenders(config, params);
             case 'chat':
                 return this.chat(config, params);
             default:
@@ -351,6 +353,22 @@ export class IntegrationManager {
 
         await this.call(config, deleteSpec, context);
         return true;
+    }
+
+    // ------------------------------------------------------------------
+    // Flow invoicing : listSenders (profils de facturation, settings UI)
+    // ------------------------------------------------------------------
+
+    private async listSenders(config: IntegrationConfig, params: FlowParams): Promise<any> {
+        const listSpec = config.operations.sender?.list;
+        if (!listSpec) {
+            throw new Error(
+                `Integration ${config.name}: listSenders requires sender.list operation`
+            );
+        }
+
+        const context = await this.buildContext(config, params);
+        return (await this.call(config, listSpec, context)).value;
     }
 
     // ------------------------------------------------------------------

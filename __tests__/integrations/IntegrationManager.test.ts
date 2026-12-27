@@ -83,6 +83,10 @@ operations:
     delete:
       method: DELETE
       path: /invoices/{quote.id}/
+  sender:
+    list:
+      method: GET
+      path: /senders/
   line:
     create:
       method: POST
@@ -581,5 +585,46 @@ describe('IntegrationManager - corps HTTP robustes', () => {
             with: { customer: 'institution' },
             lines: []
         })).rejects.toThrow(/sender.*valid integer|valid integer.*sender/);
+    });
+});
+
+describe('IntegrationManager - listSenders (profils de facturation)', () => {
+    it('retourne la liste des profils de facturation', async () => {
+        const { manager, calls, routes } = buildManager();
+
+        routes.push(
+            { match: c => c.url === 'https://auth.example.com/refresh/', respond: () => ({ status: 200, data: { access: 'A' } }) },
+            {
+                match: c => c.method === 'GET' && c.url === 'https://api.example.com/inv/api/v5/senders/',
+                respond: () => ({
+                    status: 200,
+                    data: [{ id: 123, profile_name: 'Profil principal' }, { id: 456, profile_name: 'Antenne' }]
+                })
+            }
+        );
+
+        const senders = await manager.executeFlow('IpaidThat', 'listSenders', {});
+
+        expect(senders).toEqual([
+            { id: 123, profile_name: 'Profil principal' },
+            { id: 456, profile_name: 'Antenne' }
+        ]);
+    });
+
+    it('erreur explicite sans operation sender.list', async () => {
+        const noSenderVault: any = {
+            app: {
+                listFiles: jest.fn().mockResolvedValue([
+                    { path: 'cfg/Integrations/IpaidThat.yaml', basename: 'IpaidThat', extension: 'yaml' }
+                ]),
+                readFile: jest.fn().mockImplementation(async () => IPAIDTHAT_YAML.replace(/  sender:\n    list:\n[\s\S]*?\n  line:/, '  line:')),
+                getSetting: jest.fn().mockReturnValue('X')
+            }
+        };
+        const loader = new IntegrationConfigLoader('cfg/Integrations', noSenderVault);
+        const manager = new IntegrationManager(noSenderVault.app, loader, { request: async () => ({ status: 200, data: {} }) } as any);
+
+        await expect(manager.executeFlow('IpaidThat', 'listSenders', {}))
+            .rejects.toThrow(/sender\.list/);
     });
 });
