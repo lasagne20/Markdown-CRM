@@ -130,7 +130,21 @@ export interface FlowParams {
     customerLink?: string;
     /** Données client enrichies (siret, adresse...) : priment sur la note liée */
     customerData?: Record<string, any>;
-    lines?: Array<{ name: string; unitPrice: string; quantity?: string; unit?: string; taxPercent?: string }>;
+    lines?: Array<{
+        name: string;
+        unitPrice: string;
+        quantity?: string;
+        unit?: string;
+        taxPercent?: string;
+        /** Sous-description affichée sous la ligne (ex: additional_info) */
+        description?: string;
+    }>;
+    /**
+     * Remise globale du devis : passe telle quelle dans le contexte des
+     * placeholders ({discount.label}, {discount.percent}...) ; les champs
+     * non résolus sont omis du body. Ex: { label, percent, type, taxType }
+     */
+    discount?: Record<string, string>;
     quote?: any;
     customer?: any;
     options?: Record<string, any>;

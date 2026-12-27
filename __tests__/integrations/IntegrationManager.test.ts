@@ -65,6 +65,10 @@ operations:
         customer: "{customer.id}"
         sender: "{settings.senderId}"
         issue_date: "{today}"
+        global_discount_wording: "{discount.label}"
+        global_discount_type: "{discount.type}"
+        global_discount_tax_type: "{discount.taxType}"
+        global_discount_value: "{discount.percent}"
     validate:
       method: POST
       path: /invoices/{quote.id}/validate/
@@ -97,6 +101,7 @@ operations:
         unit_price: "{unitPrice}"
         quantity: "{quantity}"
         tax_percent: "{taxPercent}"
+        additional_info: "{description}"
 
 result:
   pdfFolder: "Documents/Facturation"
@@ -626,5 +631,86 @@ describe('IntegrationManager - listSenders (profils de facturation)', () => {
 
         await expect(manager.executeFlow('IpaidThat', 'listSenders', {}))
             .rejects.toThrow(/sender\.list/);
+    });
+});
+
+describe('IntegrationManager - remise globale et descriptions de lignes', () => {
+    const pushRoutes = (routes: any[]) => {
+        routes.push(
+            { match: c => c.url === 'https://auth.example.com/refresh/', respond: () => ({ status: 200, data: { access: 'A' } }) },
+            { match: c => c.method === 'GET' && c.url === 'https://api.example.com/inv/api/v5/customers/', respond: () => ({ status: 200, data: { count: 0, results: [] } }) },
+            { match: c => c.method === 'POST' && c.url === 'https://api.example.com/inv/api/v5/customers/', respond: () => ({ status: 201, data: { id: 42 } }) },
+            { match: c => c.method === 'POST' && c.url === 'https://api.example.com/inv/api/v5/invoices/', respond: () => ({ status: 201, data: { id: 77, status: 'draft' } }) },
+            { match: c => c.method === 'POST' && c.url === 'https://api.example.com/inv/api/v5/invoicesimpleitems/', respond: () => ({ status: 201, data: { id: 1 } }) }
+        );
+    };
+
+    it('generateQuote : params.discount remonte dans le body du devis (remise globale)', async () => {
+        const { manager, calls, routes } = buildManager();
+        pushRoutes(routes);
+
+        await manager.executeFlow('IpaidThat', 'generateQuote', {
+            instance: buildInstance(),
+            with: { customer: 'institution' },
+            discount: {
+                label: 'Co-financement par TE38 de 60%',
+                percent: '60',
+                type: 'PERCENTS',
+                taxType: 'HT'
+            },
+            lines: [{ name: 'Animation', unitPrice: '500', quantity: '1', taxPercent: '20' }]
+        });
+
+        const createQuote = calls.find(c => c.url.endsWith('/invoices/') && c.method === 'POST');
+        expect(createQuote?.body).toMatchObject({
+            global_discount_wording: 'Co-financement par TE38 de 60%',
+            global_discount_type: 'PERCENTS',
+            global_discount_tax_type: 'HT',
+            global_discount_value: '60'
+        });
+    });
+
+    it('generateQuote : sans discount, les champs de remise globale sont omis', async () => {
+        const { manager, calls, routes } = buildManager();
+        pushRoutes(routes);
+
+        await manager.executeFlow('IpaidThat', 'generateQuote', {
+            instance: buildInstance(),
+            with: { customer: 'institution' },
+            lines: [{ name: 'Animation', unitPrice: '500', quantity: '1', taxPercent: '20' }]
+        });
+
+        const createQuote = calls.find(c => c.url.endsWith('/invoices/') && c.method === 'POST');
+        expect(createQuote?.body).not.toHaveProperty('global_discount_wording');
+        expect(createQuote?.body).not.toHaveProperty('global_discount_type');
+        expect(createQuote?.body).not.toHaveProperty('global_discount_tax_type');
+        expect(createQuote?.body).not.toHaveProperty('global_discount_value');
+    });
+
+    it('generateQuote : description de ligne -> additional_info, omis si absent', async () => {
+        const { manager, calls, routes } = buildManager();
+        pushRoutes(routes);
+
+        await manager.executeFlow('IpaidThat', 'generateQuote', {
+            instance: buildInstance(),
+            with: { customer: 'institution' },
+            lines: [
+                {
+                    name: 'Location de la maquette',
+                    unitPrice: '500',
+                    quantity: '1',
+                    taxPercent: '20',
+                    description: 'Location de l\'oeuvre "Impulsion", installation comprise'
+                },
+                { name: 'Option week-end', unitPrice: '200', quantity: '1', taxPercent: '20' }
+            ]
+        });
+
+        const lineCalls = calls.filter(c => c.url.endsWith('/invoicesimpleitems/'));
+        expect(lineCalls[0]?.body).toMatchObject({
+            name: 'Location de la maquette',
+            additional_info: 'Location de l\'oeuvre "Impulsion", installation comprise'
+        });
+        expect(lineCalls[1]?.body).not.toHaveProperty('additional_info');
     });
 });

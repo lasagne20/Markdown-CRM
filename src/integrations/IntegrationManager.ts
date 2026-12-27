@@ -381,8 +381,13 @@ export class IntegrationManager {
             customer = (await this.call(config, customerSpec.create!, context)).value;
         }
 
-        // Devis en draft (ajustable, non numéroté)
-        const quote = (await this.call(config, quoteSpec.create!, { ...context, customer })).value;
+        // Devis en draft (ajustable, non numéroté) ; la remise globale
+        // du template (params.discount) alimente les placeholders
+        const quote = (await this.call(config, quoteSpec.create!, {
+            ...context,
+            customer,
+            ...(params.discount ? { discount: params.discount } : {})
+        })).value;
 
         // Lignes
         for (const line of params.lines || []) {
