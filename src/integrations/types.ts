@@ -77,6 +77,7 @@ export interface OperationsConfig {
         preview?: EndpointSpec;
         validate?: EndpointSpec;
         pdf?: EndpointSpec;
+        delete?: EndpointSpec;
     };
     line?: { create?: EndpointSpec; update?: EndpointSpec; delete?: EndpointSpec };
     sync?: { list?: EndpointSpec; id?: string; status?: string };

@@ -79,6 +79,10 @@ export class IntegrationManager {
         switch (flow) {
             case 'generateQuote':
                 return this.generateQuote(config, params);
+            case 'previewQuote':
+                return this.previewQuote(config, params);
+            case 'deleteQuote':
+                return this.deleteQuote(config, params);
             case 'validateQuote':
                 return this.validateQuote(config, params);
             case 'chat':
@@ -275,6 +279,47 @@ export class IntegrationManager {
         }
 
         return { quote, customer };
+    }
+
+    // ------------------------------------------------------------------
+    // Flow invoicing : previewQuote (aperçu HTML du draft pour le modal)
+    // ------------------------------------------------------------------
+
+    private async previewQuote(config: IntegrationConfig, params: FlowParams): Promise<any> {
+        const previewSpec = config.operations.quote?.preview;
+        if (!previewSpec) {
+            throw new Error(
+                `Integration ${config.name}: previewQuote requires quote.preview operation`
+            );
+        }
+
+        const context = {
+            ...(await this.buildContext(config, params)),
+            quote: params.quote
+        };
+
+        return (await this.call(config, previewSpec, context)).value;
+    }
+
+    // ------------------------------------------------------------------
+    // Flow invoicing : deleteQuote (suppression du draft, retour édition)
+    // ------------------------------------------------------------------
+
+    private async deleteQuote(config: IntegrationConfig, params: FlowParams): Promise<any> {
+        const deleteSpec = config.operations.quote?.delete;
+        if (!deleteSpec) {
+            throw new Error(
+                `Integration ${config.name}: deleteQuote requires quote.delete operation`
+            );
+        }
+
+        const context = {
+            ...(await this.buildContext(config, params)),
+            quote: params.quote
+        };
+
+        await this.call(config, deleteSpec, context);
+        return true;
     }
 
     // ------------------------------------------------------------------

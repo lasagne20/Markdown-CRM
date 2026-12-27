@@ -76,6 +76,13 @@ operations:
       method: GET
       path: /invoices/{quote.id}/pdf/
       response: binary
+    preview:
+      method: GET
+      path: /invoices/{quote.id}/preview_html/
+      response: html
+    delete:
+      method: DELETE
+      path: /invoices/{quote.id}/
   line:
     create:
       method: POST
@@ -386,5 +393,65 @@ describe('IntegrationManager - llm', () => {
             prompt: 'Résume cette action'
         });
         expect(result).toBe('Résumé généré');
+    });
+});
+
+describe('IntegrationManager - flows previewQuote et deleteQuote (modal)', () => {
+    it('previewQuote : retourne le HTML de l aperçu du draft', async () => {
+        const { manager, calls, routes } = buildManager();
+
+        routes.push(
+            { match: c => c.url === 'https://auth.example.com/refresh/', respond: () => ({ status: 200, data: { access: 'A' } }) },
+            {
+                match: c => c.method === 'GET' && c.url === 'https://api.example.com/inv/api/v5/invoices/77/preview_html/',
+                respond: () => ({ status: 200, data: '<html>Devis</html>' })
+            }
+        );
+
+        const html = await manager.executeFlow('IpaidThat', 'previewQuote', {
+            quote: { id: 77 }
+        });
+
+        expect(html).toBe('<html>Devis</html>');
+        const previewCall = calls.find(c => c.url.endsWith('/invoices/77/preview_html/'));
+        expect(previewCall?.method).toBe('GET');
+    });
+
+    it('deleteQuote : supprime le draft (retour à l édition)', async () => {
+        const { manager, calls, routes } = buildManager();
+
+        routes.push(
+            { match: c => c.url === 'https://auth.example.com/refresh/', respond: () => ({ status: 200, data: { access: 'A' } }) },
+            {
+                match: c => c.method === 'DELETE' && c.url === 'https://api.example.com/inv/api/v5/invoices/77/',
+                respond: () => ({ status: 204, data: '' })
+            }
+        );
+
+        const result = await manager.executeFlow('IpaidThat', 'deleteQuote', {
+            quote: { id: 77 }
+        });
+
+        expect(result).toBe(true);
+        const deleteCall = calls.find(c => c.method === 'DELETE' && c.url.endsWith('/invoices/77/'));
+        expect(deleteCall).toBeDefined();
+    });
+
+    it('previewQuote : erreur explicite si l opération preview n est pas configurée', async () => {
+        const noPreviewVault: any = {
+            app: {
+                listFiles: jest.fn().mockResolvedValue([
+                    { path: 'cfg/Integrations/IpaidThat.yaml', basename: 'IpaidThat', extension: 'yaml' }
+                ]),
+                readFile: jest.fn().mockImplementation(async () => IPAIDTHAT_YAML.replace(/    preview:\n[\s\S]*?\n    delete:/, '    delete:')),
+                getSetting: jest.fn().mockReturnValue('X')
+            }
+        };
+        const loader = new IntegrationConfigLoader('cfg/Integrations', noPreviewVault);
+        const manager = new IntegrationManager(noPreviewVault.app, loader, { request: async () => ({ status: 200, data: {} }) } as any);
+
+        await expect(manager.executeFlow('IpaidThat', 'previewQuote', {
+            quote: { id: 77 }
+        })).rejects.toThrow(/preview/);
     });
 });
