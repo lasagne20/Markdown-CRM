@@ -455,3 +455,61 @@ describe('IntegrationManager - flows previewQuote et deleteQuote (modal)', () =>
         })).rejects.toThrow(/preview/);
     });
 });
+
+describe('IntegrationManager - customerLink explicite (client sélectionné dans le modal)', () => {
+    it('generateQuote : customerLink passe avant la lecture de la propriété', async () => {
+        const { manager, calls, routes } = buildManager();
+
+        routes.push(
+            { match: c => c.url === 'https://auth.example.com/refresh/', respond: () => ({ status: 200, data: { access: 'A' } }) },
+            { match: c => c.method === 'GET' && c.url === 'https://api.example.com/inv/api/v5/customers/', respond: () => ({ status: 200, data: { count: 0, results: [] } }) },
+            { match: c => c.method === 'POST' && c.url === 'https://api.example.com/inv/api/v5/customers/', respond: () => ({ status: 201, data: { id: 42, name: 'Conseil départemental' } }) },
+            { match: c => c.method === 'POST' && c.url.endsWith('/invoices/'), respond: () => ({ status: 201, data: { id: 81, status: 'draft' } }) }
+        );
+
+        const instance = buildInstance();
+        await manager.executeFlow('IpaidThat', 'generateQuote', {
+            instance,
+            with: { customer: 'financeurs.financeur' },
+            customerLink: '[[Pers/Conseil départemental]]',
+            lines: []
+        });
+
+        const createCustomer = calls.find(c => c.method === 'POST' && c.url.endsWith('/customers/'));
+        expect(createCustomer?.body).toMatchObject({
+            name: 'Conseil départemental',
+            external_id: '[[Pers/Conseil départemental]]'
+        });
+    });
+
+    it('validateQuote : customerLink sert de valeur de comparaison pour l attachement', async () => {
+        const { manager, routes } = buildManager();
+
+        routes.push(
+            { match: c => c.url === 'https://auth.example.com/refresh/', respond: () => ({ status: 200, data: { access: 'A' } }) },
+            { match: c => c.url.endsWith('/invoices/90/validate/'), respond: () => ({ status: 200, data: { id: 90, invoice_number: 'DEV-2026-003' } }) },
+            { match: c => c.url.endsWith('/invoices/90/pdf/'), respond: () => ({ status: 200, bytes: new Uint8Array([1]) }) }
+        );
+
+        const instance = buildInstance();
+        instance.getPropertyValue = jest.fn().mockResolvedValue([
+            { financeur: '[[Autre]]', montant: 1 },
+            { financeur: '[[Mairie de Grenoble]]', montant: 2 }
+        ]);
+
+        await manager.executeFlow('IpaidThat', 'validateQuote', {
+            instance,
+            with: { customer: 'financeurs.financeur' },
+            customerLink: '[[Mairie de Grenoble]]',
+            quote: { id: 90 },
+            customer: { id: 42, name: 'Mairie de Grenoble' },
+            options: {}
+        });
+
+        const [prop, value] = instance.updatePropertyValue.mock.calls[0];
+        expect(prop).toBe('financeurs');
+        const updated = value.find((e: any) => e.financeur === '[[Mairie de Grenoble]]');
+        expect(updated.devis).toBe('Documents/Facturation/Devis-DEV-2026-003-Mairie de Grenoble.pdf');
+        expect(updated.iptId).toBe(90);
+    });
+});

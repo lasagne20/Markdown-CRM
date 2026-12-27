@@ -247,11 +247,17 @@ export class IntegrationManager {
         const lineSpec = config.operations.line!;
 
         // Client : propriété de la fiche désignée par with.customer
+        // (customerLink explicite s'il y a eu sélection dans le modal)
         const customerProperty = params.with?.customer;
-        if (!customerProperty || !params.instance?.getPropertyValue) {
-            throw new Error(`Integration ${config.name}: generateQuote requires with.customer (property name)`);
+        const customerLink = params.customerLink ??
+            (customerProperty && params.instance?.getPropertyValue
+                ? await params.instance.getPropertyValue(customerProperty)
+                : undefined);
+        if (!customerLink) {
+            throw new Error(
+                `Integration ${config.name}: generateQuote requires with.customer or customerLink`
+            );
         }
-        const customerLink = await params.instance.getPropertyValue(customerProperty);
 
         const context: Record<string, any> = {
             ...(await this.buildContext(config, params)),
@@ -358,9 +364,10 @@ export class IntegrationManager {
         const attach = resultConfig.attach;
         if (attach && params.instance?.getPropertyValue) {
             const customerProperty = params.with?.customer;
-            const matchValue = customerProperty
-                ? await params.instance.getPropertyValue(customerProperty)
-                : undefined;
+            const matchValue = params.customerLink ??
+                (customerProperty
+                    ? await params.instance.getPropertyValue(customerProperty)
+                    : undefined);
 
             const current = await params.instance.getPropertyValue(attach.property);
             const entries = Array.isArray(current)

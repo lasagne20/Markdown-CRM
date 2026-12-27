@@ -118,6 +118,8 @@ export interface IntegrationConfig {
 export interface FlowParams {
     instance?: any;
     with?: Record<string, any>;
+    /** Lien client explicite (sélection dans le modal) : prime sur with.customer */
+    customerLink?: string;
     lines?: Array<{ name: string; unitPrice: string; quantity?: string; unit?: string; taxPercent?: string }>;
     quote?: any;
     customer?: any;
