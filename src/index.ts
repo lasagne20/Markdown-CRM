@@ -14,4 +14,4 @@ export * from './integrations/types';
 export { PlaceholderResolver, pickPath } from './integrations/PlaceholderResolver';
 export { AuthManager } from './integrations/AuthManager';
 export { IntegrationConfigLoader } from './integrations/IntegrationConfigLoader';
-export { IntegrationManager } from './integrations/IntegrationManager';
+export { IntegrationManager, resolveCustomerData } from './integrations/IntegrationManager';
