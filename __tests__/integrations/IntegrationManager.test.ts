@@ -1,0 +1,390 @@
+/**
+ * IntegrationManager : orchestration des flows par capability.
+ *
+ * invoicing : generateQuote (find-or-create client, devis draft, lignes),
+ * validateQuote (validation, PDF, attachement financeurs.devis + iptId)
+ * llm : chat (POST, extraction, retour du texte)
+ *
+ * Le transport HTTP est injecté (requestUrl côté plugin) ; les settings
+ * sont lus via app.getSetting("integrations.<outil>.<clé>").
+ */
+
+import { IntegrationManager } from '../../src/integrations/IntegrationManager';
+import { IntegrationConfigLoader } from '../../src/integrations/IntegrationConfigLoader';
+
+const IPAIDTHAT_YAML = `
+name: IpaidThat
+type: invoicing
+enabled: true
+
+settings:
+  refreshToken:
+    label: Refresh token
+    type: secret
+  senderId:
+    label: Billing profile ID
+    type: number
+
+auth:
+  type: jwt-refresh
+  token: refreshToken
+  refresh:
+    method: POST
+    url: https://auth.example.com/refresh/
+    body:
+      refresh: "{token}"
+    extract: access
+  header:
+    Authorization: "Bearer {access}"
+  on401: refresh
+
+http:
+  baseUrl: https://api.example.com/inv/api/v5
+
+operations:
+  customer:
+    match:
+      method: GET
+      path: /customers/
+      query:
+        external_id: "{externalId}"
+      pick: results[0]
+    create:
+      method: POST
+      path: /customers/
+      body:
+        name: "{institution.name}"
+        email: "{institution.email}"
+        external_id: "{externalId}"
+  quote:
+    create:
+      method: POST
+      path: /invoices/
+      body:
+        type: quote
+        customer: "{customer.id}"
+        sender: "{settings.senderId}"
+        issue_date: "{today}"
+    validate:
+      method: POST
+      path: /invoices/{quote.id}/validate/
+      body:
+        send_email: "{options.sendEmail}"
+        email_addresses: "{options.emails}"
+        include_quote_validation_link: true
+    pdf:
+      method: GET
+      path: /invoices/{quote.id}/pdf/
+      response: binary
+  line:
+    create:
+      method: POST
+      path: /invoicesimpleitems/
+      body:
+        invoice: "{quote.id}"
+        name: "{name}"
+        unit_price: "{unitPrice}"
+        quantity: "{quantity}"
+        tax_percent: "{taxPercent}"
+
+result:
+  pdfFolder: "Documents/Facturation"
+  pdfName: "Devis-{quote.invoice_number}-{customer.name}.pdf"
+  attach:
+    property: financeurs
+    entryMatch: financeur
+    field: devis
+    idField: iptId
+`;
+
+const OLLAMA_YAML = `
+name: Ollama
+type: llm
+enabled: true
+
+settings:
+  model:
+    label: Model
+    type: text
+    default: llama3
+
+auth:
+  type: static-key
+
+http:
+  baseUrl: http://localhost:11434
+
+operations:
+  chat:
+    method: POST
+    path: /api/chat
+    body:
+      model: "{settings.model}"
+      prompt: "{prompt}"
+    extract: message.content
+`;
+
+const buildManager = () => {
+    const files = [
+        { path: 'cfg/Integrations/IpaidThat.yaml', basename: 'IpaidThat', extension: 'yaml' },
+        { path: 'cfg/Integrations/Ollama.yaml', basename: 'Ollama', extension: 'yaml' }
+    ];
+    const contents: Record<string, string> = { IpaidThat: IPAIDTHAT_YAML, Ollama: OLLAMA_YAML };
+
+    const calls: { method: string; url: string; body?: any; query?: any }[] = [];
+    const routes: { match: (c: any) => boolean; respond: () => any }[] = [];
+    const transport = {
+        request: jest.fn(async (req: any) => {
+            calls.push({ method: req.method, url: req.url, body: req.body, query: req.query });
+            for (const route of routes) {
+                if (route.match({ method: req.method, url: req.url })) {
+                    return route.respond();
+                }
+            }
+            return { status: 404, data: {} };
+        })
+    };
+
+    const app: any = {
+        listFiles: jest.fn().mockResolvedValue(files),
+        readFile: jest.fn().mockImplementation(async (file: any) => contents[file.basename] ?? null),
+        getSetting: jest.fn().mockImplementation((key: string) => {
+            if (key === 'integrations.IpaidThat.refreshToken') { return 'REFRESH_X'; }
+            if (key === 'integrations.IpaidThat.senderId') { return 7; }
+            if (key === 'integrations.Ollama.model') { return 'mistral'; }
+            return undefined;
+        }),
+        createFile: jest.fn().mockResolvedValue({ path: 'whatever' })
+    };
+    const vault: any = { app };
+
+    const loader = new IntegrationConfigLoader('cfg/Integrations', vault);
+    const manager = new IntegrationManager(app, loader, transport as any);
+
+    return { manager, transport, app, calls, routes };
+};
+
+const buildInstance = () => ({
+    getPropertyValue: jest.fn().mockImplementation(async (name: string) => {
+        if (name === 'institution') { return '[[Mairie de Grenoble]]'; }
+        if (name === 'financeurs') {
+            return [
+                { financeur: '[[Mairie de Grenoble]]', montant: 500 },
+                { financeur: '[[Conseil départemental]]', montant: 200 }
+            ];
+        }
+        return undefined;
+    }),
+    updatePropertyValue: jest.fn().mockResolvedValue(undefined)
+});
+
+describe('IntegrationManager - invoicing', () => {
+    it('generateQuote : find-or-create client, devis draft, lignes', async () => {
+        const { manager, calls, routes, transport } = buildManager();
+
+        routes.push(
+            { match: c => c.url === 'https://auth.example.com/refresh/', respond: () => ({ status: 200, data: { access: 'ACCESS_1' } }) },
+            { match: c => c.method === 'GET' && c.url === 'https://api.example.com/inv/api/v5/customers/', respond: () => ({ status: 200, data: { count: 0, results: [] } }) },
+            { match: c => c.method === 'POST' && c.url === 'https://api.example.com/inv/api/v5/customers/', respond: () => ({ status: 201, data: { id: 42, name: 'Mairie de Grenoble' } }) },
+            { match: c => c.method === 'POST' && c.url === 'https://api.example.com/inv/api/v5/invoices/', respond: () => ({ status: 201, data: { id: 77, type: 'quote', status: 'draft' } }) },
+            { match: c => c.method === 'POST' && c.url === 'https://api.example.com/inv/api/v5/invoicesimpleitems/', respond: () => ({ status: 201, data: { id: 1 } }) }
+        );
+
+        const instance = buildInstance();
+        const result = await manager.executeFlow('IpaidThat', 'generateQuote', {
+            instance,
+            with: { customer: 'institution' },
+            lines: [
+                { name: 'Atelier scolaire', unitPrice: '500.00', quantity: '1', taxPercent: '20' }
+            ]
+        });
+
+        // Client créé avec external_id = valeur brute de la propriété institution
+        const createCustomer = calls.find(c => c.url.endsWith('/customers/') && c.method === 'POST');
+        expect(createCustomer?.body).toEqual({
+            name: 'Mairie de Grenoble',
+            email: '',
+            external_id: '[[Mairie de Grenoble]]'
+        });
+
+        // Devis draft avec customer.id et settings.senderId
+        const createQuote = calls.find(c => c.url.endsWith('/invoices/') && c.method === 'POST');
+        expect(createQuote?.body).toMatchObject({
+            type: 'quote',
+            customer: '42',
+            sender: '7'
+        });
+
+        // Ligne liée au devis
+        const createLine = calls.find(c => c.url.endsWith('/invoicesimpleitems/'));
+        expect(createLine?.body).toMatchObject({
+            invoice: '77',
+            name: 'Atelier scolaire',
+            unit_price: '500.00',
+            quantity: '1',
+            tax_percent: '20'
+        });
+
+        expect(result.quote.id).toBe(77);
+        expect(result.quote.status).toBe('draft');
+        expect(result.customer.id).toBe(42);
+        expect(transport.request).toHaveBeenCalled();
+    });
+
+    it('generateQuote : réutilise un client existant (pas de POST /customers/)', async () => {
+        const { manager, calls, routes } = buildManager();
+
+        routes.push(
+            { match: c => c.url === 'https://auth.example.com/refresh/', respond: () => ({ status: 200, data: { access: 'ACCESS_1' } }) },
+            { match: c => c.method === 'GET' && c.url === 'https://api.example.com/inv/api/v5/customers/', respond: () => ({ status: 200, data: { count: 1, results: [{ id: 42, name: 'Mairie de Grenoble' }] } }) },
+            { match: c => c.method === 'POST' && c.url.endsWith('/invoices/'), respond: () => ({ status: 201, data: { id: 78, status: 'draft' } }) },
+            { match: c => c.method === 'POST' && c.url.endsWith('/invoicesimpleitems/'), respond: () => ({ status: 201, data: { id: 2 } }) }
+        );
+
+        const instance = buildInstance();
+        await manager.executeFlow('IpaidThat', 'generateQuote', {
+            instance,
+            with: { customer: 'institution' },
+            lines: [{ name: 'Ligne', unitPrice: '100', quantity: '1', taxPercent: '0' }]
+        });
+
+        expect(calls.filter(c => c.method === 'POST' && c.url.endsWith('/customers/'))).toHaveLength(0);
+    });
+
+    it('re-tente une fois après un 401 (refresh puis retry)', async () => {
+        const { manager, calls, routes } = buildManager();
+
+        let firstGet = true;
+        routes.push(
+            { match: c => c.url === 'https://auth.example.com/refresh/', respond: () => ({ status: 200, data: { access: 'ACCESS_2' } }) },
+            {
+                match: c => c.method === 'GET' && c.url === 'https://api.example.com/inv/api/v5/customers/',
+                respond: () => {
+                    if (firstGet) { firstGet = false; return { status: 401, data: { detail: 'expired' } }; }
+                    return { status: 200, data: { count: 1, results: [{ id: 42 }] } };
+                }
+            },
+            { match: c => c.method === 'POST' && c.url.endsWith('/invoices/'), respond: () => ({ status: 201, data: { id: 79, status: 'draft' } }) }
+        );
+
+        const instance = buildInstance();
+        const result = await manager.executeFlow('IpaidThat', 'generateQuote', {
+            instance,
+            with: { customer: 'institution' },
+            lines: []
+        });
+
+        expect(result.customer.id).toBe(42);
+        // Deux refreshs : initial + après 401
+        const refreshes = calls.filter(c => c.url === 'https://auth.example.com/refresh/');
+        expect(refreshes).toHaveLength(2);
+        const gets = calls.filter(c => c.method === 'GET' && c.url.endsWith('/customers/'));
+        expect(gets).toHaveLength(2);
+    });
+
+    it('validateQuote : valide, télécharge le PDF, l attache à financeurs[].devis avec iptId', async () => {
+        const { manager, app, calls, routes } = buildManager();
+        const pdfBytes = new Uint8Array([1, 2, 3, 4]);
+
+        routes.push(
+            { match: c => c.url === 'https://auth.example.com/refresh/', respond: () => ({ status: 200, data: { access: 'ACCESS_1' } }) },
+            {
+                match: c => c.method === 'POST' && c.url === 'https://api.example.com/inv/api/v5/invoices/77/validate/',
+                respond: () => ({ status: 200, data: { id: 77, status: 'validated', invoice_number: 'DEV-2026-001' } })
+            },
+            {
+                match: c => c.method === 'GET' && c.url === 'https://api.example.com/inv/api/v5/invoices/77/pdf/',
+                respond: () => ({ status: 200, bytes: pdfBytes })
+            }
+        );
+
+        const instance = buildInstance();
+        const result = await manager.executeFlow('IpaidThat', 'validateQuote', {
+            instance,
+            with: { customer: 'institution' },
+            quote: { id: 77 },
+            customer: { id: 42, name: 'Mairie de Grenoble' },
+            options: { sendEmail: false, emails: '' }
+        });
+
+        // Validation avec include_quote_validation_link: true (obligatoire devis)
+        const validateCall = calls.find(c => c.url.endsWith('/invoices/77/validate/'));
+        expect(validateCall?.body).toMatchObject({
+            send_email: 'false',
+            include_quote_validation_link: true
+        });
+
+        // PDF écrit dans le vault avec le nom résolu
+        expect(app.createFile).toHaveBeenCalledWith(
+            'Documents/Facturation/Devis-DEV-2026-001-Mairie de Grenoble.pdf',
+            pdfBytes
+        );
+
+        // Entrée financeur mise à jour : devis + iptId
+        expect(instance.updatePropertyValue).toHaveBeenCalledTimes(1);
+        const [prop, value] = instance.updatePropertyValue.mock.calls[0];
+        expect(prop).toBe('financeurs');
+        expect(value).toEqual([
+            { financeur: '[[Mairie de Grenoble]]', montant: 500, devis: 'Documents/Facturation/Devis-DEV-2026-001-Mairie de Grenoble.pdf', iptId: 77 },
+            { financeur: '[[Conseil départemental]]', montant: 200 }
+        ]);
+
+        expect(result.quote.invoice_number).toBe('DEV-2026-001');
+        expect(result.pdfPath).toBe('Documents/Facturation/Devis-DEV-2026-001-Mairie de Grenoble.pdf');
+    });
+
+    it('validateQuote : crée une entrée financeur si aucune ne matche', async () => {
+        const { manager, routes } = buildManager();
+        const pdfBytes = new Uint8Array([9]);
+
+        routes.push(
+            { match: c => c.url === 'https://auth.example.com/refresh/', respond: () => ({ status: 200, data: { access: 'A' } }) },
+            { match: c => c.url.endsWith('/invoices/80/validate/'), respond: () => ({ status: 200, data: { id: 80, invoice_number: 'DEV-2026-002' } }) },
+            { match: c => c.url.endsWith('/invoices/80/pdf/'), respond: () => ({ status: 200, bytes: pdfBytes }) }
+        );
+
+        const instance = buildInstance();
+        instance.getPropertyValue = jest.fn().mockImplementation(async (name: string) => {
+            if (name === 'institution') { return '[[Mairie de Grenoble]]'; }
+            return [{ financeur: '[[Autre institution]]', montant: 100 }];
+        });
+
+        await manager.executeFlow('IpaidThat', 'validateQuote', {
+            instance,
+            with: { customer: 'institution' },
+            quote: { id: 80 },
+            customer: { id: 42, name: 'Mairie de Grenoble' },
+            options: {}
+        });
+
+        const [, value] = instance.updatePropertyValue.mock.calls[0];
+        expect(value).toHaveLength(2);
+        expect(value[1]).toMatchObject({
+            financeur: '[[Mairie de Grenoble]]',
+            devis: 'Documents/Facturation/Devis-DEV-2026-002-Mairie de Grenoble.pdf',
+            iptId: 80
+        });
+    });
+});
+
+describe('IntegrationManager - llm', () => {
+    it('chat : POST avec prompt, extraction message.content', async () => {
+        const { manager, calls, routes } = buildManager();
+
+        routes.push({
+            match: c => c.url === 'http://localhost:11434/api/chat',
+            respond: () => ({ status: 200, data: { message: { content: 'Résumé généré' } } })
+        });
+
+        const result = await manager.executeFlow('Ollama', 'chat', {
+            with: {},
+            prompt: 'Résume cette action'
+        });
+
+        expect(calls[0].body).toMatchObject({
+            model: 'mistral',
+            prompt: 'Résume cette action'
+        });
+        expect(result).toBe('Résumé généré');
+    });
+});

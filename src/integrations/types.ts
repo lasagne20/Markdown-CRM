@@ -1,0 +1,126 @@
+/**
+ * Types des intégrations configurables (facturation, LLM, custom).
+ *
+ * Une intégration est décrite par un YAML dans le vault
+ * (Outils/Obsidian/Config/Integrations/<Outil>.yaml) : settings déclarés
+ * (rendus dynamiquement par le plugin), auth, mapping des opérations
+ * HTTP et rangement du résultat. Le transport HTTP est injecté
+ * (requestUrl côté plugin) : la lib reste pure et testable.
+ */
+
+export interface HttpRequest {
+    method: string;
+    url: string;                    // URL complète sans query string
+    headers?: Record<string, string>;
+    query?: Record<string, any>;     // le transport encode et append
+    body?: any;
+}
+
+export interface HttpResponse {
+    status: number;
+    headers?: Record<string, string>;
+    data?: any;                     // JSON parsé ou texte
+    bytes?: Uint8Array | ArrayBuffer; // réponse binaire (PDF)
+}
+
+export interface HttpTransport {
+    request(req: HttpRequest): Promise<HttpResponse>;
+}
+
+export type SettingType = 'secret' | 'text' | 'number';
+
+export interface IntegrationSettingDecl {
+    label: string;
+    type: SettingType;
+    required?: boolean;
+    help?: string;
+    default?: any;
+}
+
+/**
+ * Spécification déclarative d'un appel HTTP.
+ * Les placeholders {a.b} sont résolus au moment de l'appel.
+ */
+export interface EndpointSpec {
+    method: string;
+    path: string;                      // relatif au baseUrl
+    query?: Record<string, any>;
+    body?: any;
+    headers?: Record<string, string>;
+    response?: 'json' | 'html' | 'binary';
+    pick?: string;                    // extraction dans la réponse : "results[0]"
+    extract?: string;                  // idem pick (alias sémantique pour chat etc.)
+}
+
+export interface AuthConfig {
+    type: 'jwt-refresh' | 'static-key';
+    /** Nom du setting contenant le token (lu via integrations.<outil>.<token>) */
+    token?: string;
+    refresh?: {
+        method: string;
+        url: string;
+        body?: any;
+        headers?: Record<string, string>;
+        extract?: string;
+    };
+    /** Headers résolus avec {token} (static-key) ou {access} (jwt-refresh) */
+    header?: Record<string, string>;
+    /** "refresh" : invalider et re-tenter une fois après un 401 */
+    on401?: string;
+}
+
+export interface OperationsConfig {
+    customer?: { match?: EndpointSpec; create?: EndpointSpec };
+    quote?: {
+        create?: EndpointSpec;
+        update?: EndpointSpec;
+        preview?: EndpointSpec;
+        validate?: EndpointSpec;
+        pdf?: EndpointSpec;
+    };
+    line?: { create?: EndpointSpec; update?: EndpointSpec; delete?: EndpointSpec };
+    sync?: { list?: EndpointSpec; id?: string; status?: string };
+    chat?: EndpointSpec;
+    [key: string]: any;
+}
+
+export interface ResultAttachConfig {
+    /** ObjectProperty de la fiche (ex: financeurs) */
+    property: string;
+    /** Champ de l'entrée comparé à la valeur du client (ex: financeur) */
+    entryMatch?: string;
+    /** Champ recevant le chemin du PDF (ex: devis, MediaProperty) */
+    field: string;
+    /** Champ caché recevant l'id du document côté outil (ex: iptId) */
+    idField?: string;
+}
+
+export interface ResultConfig {
+    pdfFolder?: string;
+    pdfName?: string;
+    attach?: ResultAttachConfig;
+}
+
+export interface IntegrationConfig {
+    name: string;
+    type: 'invoicing' | 'llm' | 'custom';
+    icon?: string;
+    enabled?: boolean;
+    settings?: Record<string, IntegrationSettingDecl>;
+    auth?: AuthConfig;
+    http?: { baseUrl: string; headers?: Record<string, string> };
+    operations: OperationsConfig;
+    result?: ResultConfig;
+}
+
+/** Paramètres passés à un flow (depuis IntegrationAction ou le plugin) */
+export interface FlowParams {
+    instance?: any;
+    with?: Record<string, any>;
+    lines?: Array<{ name: string; unitPrice: string; quantity?: string; unit?: string; taxPercent?: string }>;
+    quote?: any;
+    customer?: any;
+    options?: Record<string, any>;
+    prompt?: string;
+    [key: string]: any;
+}

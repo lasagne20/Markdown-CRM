@@ -68,9 +68,22 @@ export interface RenameFileAction extends BaseAction {
 }
 
 /**
+ * Integration action - delegates to a configured integration tool
+ * (invoicing, llm, custom) via the injected IntegrationManager
+ * (vault.integrationManager). Example: GenerateQuote, SummarizeAction.
+ */
+export interface IntegrationAction extends BaseAction {
+    type: 'IntegrationAction';
+    tool: string;
+    flow: string;
+    with?: Record<string, any>;
+    assign?: string; // property receiving the flow result
+}
+
+/**
  * Union type for all actions
  */
-export type ProcessAction = UpdateClassAction | UpdatePropertyAction | CreateFileAction | RenameFileAction;
+export type ProcessAction = UpdateClassAction | UpdatePropertyAction | CreateFileAction | RenameFileAction | IntegrationAction;
 
 /**
  * Process configuration
@@ -246,8 +259,40 @@ export class ProcessManager {
                 await this.executeRenameFileAction(action, instance);
                 break;
 
+            case 'IntegrationAction':
+                await this.executeIntegrationAction(action as IntegrationAction, instance);
+                break;
+
             default:
                 console.warn(`⚠️  Unknown action type: ${(action as any).type}`);
+        }
+    }
+
+    /**
+     * Execute IntegrationAction - runs a flow of a configured integration
+     * tool. The IntegrationManager is injected by the plugin
+     * (vault.integrationManager); the HTTP transport lives plugin-side.
+     */
+    private async executeIntegrationAction(
+        action: IntegrationAction,
+        instance: Classe
+    ): Promise<void> {
+        const integrationManager = (this.vault as any).integrationManager;
+        if (!integrationManager) {
+            console.warn(
+                '⚠️  IntegrationAction requires an IntegrationManager ' +
+                '(vault.integrationManager) provided by the plugin'
+            );
+            return;
+        }
+
+        const result = await integrationManager.executeFlow(action.tool, action.flow, {
+            instance,
+            with: action.with || {}
+        });
+
+        if (action.assign && result !== null && result !== undefined) {
+            await instance.updatePropertyValue(action.assign, result);
         }
     }
 

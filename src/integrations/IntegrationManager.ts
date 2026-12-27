@@ -1,0 +1,360 @@
+/**
+ * IntegrationManager : orchestration des flows par capability.
+ *
+ * - invoicing : generateQuote (find-or-create client, devis draft, lignes),
+ *   validateQuote (validation, PDF, attachement dans la fiche)
+ * - llm : chat (POST, extraction du texte)
+ *
+ * Le transport HTTP est injecté (requestUrl côté plugin) ; les settings
+ * sont lus via app.getSetting("integrations.<outil>.<clé>"). Les configs
+ * sont chargées par IntegrationConfigLoader depuis le vault.
+ */
+
+import { AuthManager } from './AuthManager';
+import { IntegrationConfigLoader } from './IntegrationConfigLoader';
+import { PlaceholderResolver, pickPath } from './PlaceholderResolver';
+import {
+    EndpointSpec,
+    FlowParams,
+    HttpTransport,
+    HttpResponse,
+    IntegrationConfig
+} from './types';
+
+interface CallResult {
+    value: any;
+    raw: HttpResponse;
+}
+
+/** Nettoie un wikilink "[[Chemin/Fiche.md|Alias]]" en nom affichable */
+function cleanLinkName(link: string): string {
+    if (!link) { return ''; }
+    const match = String(link).match(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/);
+    if (match) {
+        if (match[2]) { return match[2].trim(); }
+        return match[1].trim().split('/').pop()!.replace(/\.md$/, '');
+    }
+    return String(link);
+}
+
+export class IntegrationManager {
+    private configs = new Map<string, IntegrationConfig>();
+    private authManagers = new Map<string, AuthManager>();
+
+    constructor(
+        private app: any,
+        private loader: IntegrationConfigLoader,
+        private transport: HttpTransport
+    ) {}
+
+    /**
+     * Config d'un outil : chargée, validée, en cache.
+     */
+    async getConfig(toolName: string): Promise<IntegrationConfig> {
+        if (this.configs.has(toolName)) {
+            return this.configs.get(toolName)!;
+        }
+
+        const config = await this.loader.load(toolName);
+        if (!config) {
+            throw new Error(`Integration not found: ${toolName}`);
+        }
+
+        this.loader.validate(config);
+
+        if (config.enabled === false) {
+            throw new Error(`Integration ${toolName} is disabled`);
+        }
+
+        this.configs.set(toolName, config);
+        return config;
+    }
+
+    /**
+     * Exécute un flow d'une intégration (depuis IntegrationAction ou le plugin).
+     */
+    async executeFlow(toolName: string, flow: string, params: FlowParams): Promise<any> {
+        const config = await this.getConfig(toolName);
+
+        switch (flow) {
+            case 'generateQuote':
+                return this.generateQuote(config, params);
+            case 'validateQuote':
+                return this.validateQuote(config, params);
+            case 'chat':
+                return this.chat(config, params);
+            default:
+                throw new Error(`Integration ${toolName}: unknown flow "${flow}"`);
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Appel HTTP d'une opération
+    // ------------------------------------------------------------------
+
+    private getAuthManager(config: IntegrationConfig): AuthManager {
+        const cacheKey = config.name;
+        if (!this.authManagers.has(cacheKey)) {
+            this.authManagers.set(cacheKey, new AuthManager(
+                config.auth || { type: 'static-key' },
+                config.name,
+                (key: string) => this.app.getSetting(key),
+                this.transport
+            ));
+        }
+        return this.authManagers.get(cacheKey)!;
+    }
+
+    /**
+     * Lit les settings déclarés de l'outil : valeurs du plugin, sinon défauts.
+     */
+    private readSettings(config: IntegrationConfig): Record<string, any> {
+        const values: Record<string, any> = {};
+        for (const [key, decl] of Object.entries(config.settings || {})) {
+            const value = this.app.getSetting(`integrations.${config.name}.${key}`);
+            if (value !== undefined) {
+                values[key] = value;
+            } else if (decl.default !== undefined) {
+                values[key] = decl.default;
+            }
+        }
+        return values;
+    }
+
+    private async callOnce(
+        config: IntegrationConfig,
+        spec: EndpointSpec,
+        context: Record<string, any>
+    ): Promise<CallResult> {
+        const auth = this.getAuthManager(config);
+        const resolver = new PlaceholderResolver(context);
+
+        const baseUrl = config.http?.baseUrl || '';
+        const url = baseUrl + resolver.resolveString(spec.path);
+
+        const query: Record<string, any> = {};
+        for (const [key, value] of Object.entries(spec.query || {})) {
+            const resolved = typeof value === 'string' ? resolver.resolveString(value) : value;
+            if (resolved !== undefined && resolved !== null && resolved !== '') {
+                query[key] = resolved;
+            }
+        }
+
+        const hasBody = spec.body !== undefined;
+        const headers: Record<string, string> = {
+            ...(hasBody ? { 'Content-Type': 'application/json' } : {}),
+            ...(config.http?.headers || {}),
+            ...(spec.headers || {})
+        };
+        const authHeaders = await auth.getHeaders();
+        Object.assign(headers, authHeaders);
+
+        const raw = await this.transport.request({
+            method: spec.method,
+            url,
+            headers,
+            query: Object.keys(query).length > 0 ? query : undefined,
+            body: hasBody ? resolver.resolveObject(spec.body) : undefined
+        });
+
+        return { value: this.extractValue(spec, raw), raw };
+    }
+
+    /**
+     * Appelle une opération, avec re-tentative une fois après un 401
+     * quand auth.on401 === "refresh".
+     */
+    private async call(
+        config: IntegrationConfig,
+        spec: EndpointSpec,
+        context: Record<string, any>
+    ): Promise<CallResult> {
+        let result = await this.callOnce(config, spec, context);
+
+        if (result.raw.status === 401 &&
+            config.auth?.on401 === 'refresh') {
+            this.getAuthManager(config).invalidate();
+            result = await this.callOnce(config, spec, context);
+        }
+
+        if (result.raw.status >= 400) {
+            throw new Error(
+                `Integration ${config.name}: HTTP ${result.raw.status} on ${spec.method} ${spec.path}`
+            );
+        }
+
+        return result;
+    }
+
+    private extractValue(spec: EndpointSpec, raw: HttpResponse): any {
+        if (spec.response === 'binary') {
+            return raw.bytes;
+        }
+        if (spec.pick) {
+            return pickPath(raw.data, spec.pick);
+        }
+        if (spec.extract) {
+            return pickPath(raw.data, spec.extract);
+        }
+        return raw.data;
+    }
+
+    // ------------------------------------------------------------------
+    // Contexte commun (fiche courante + settings)
+    // ------------------------------------------------------------------
+
+    /**
+     * Contexte de base : settings de l'outil + propriétés référencées
+     * dans les valeurs `with` (ex: prompt "{nom}" -> propriété nom de la
+     * fiche).
+     */
+    private async buildContext(
+        config: IntegrationConfig,
+        params: FlowParams
+    ): Promise<Record<string, any>> {
+        const context: Record<string, any> = {
+            settings: this.readSettings(config),
+            options: params.options || {}
+        };
+
+        if (params.instance && params.with) {
+            for (const value of Object.values(params.with)) {
+                if (typeof value !== 'string') { continue; }
+                const placeholders = value.match(/\{([^{}]+)\}/g) || [];
+                for (const placeholder of placeholders) {
+                    const propName = placeholder.slice(1, -1).trim().split('.')[0];
+                    if (!context[propName] && params.instance.getPropertyValue) {
+                        context[propName] = await params.instance.getPropertyValue(propName);
+                    }
+                }
+            }
+        }
+
+        return context;
+    }
+
+    // ------------------------------------------------------------------
+    // Flow invoicing : generateQuote
+    // ------------------------------------------------------------------
+
+    private async generateQuote(config: IntegrationConfig, params: FlowParams): Promise<any> {
+        const customerSpec = config.operations.customer!;
+        const quoteSpec = config.operations.quote!;
+        const lineSpec = config.operations.line!;
+
+        // Client : propriété de la fiche désignée par with.customer
+        const customerProperty = params.with?.customer;
+        if (!customerProperty || !params.instance?.getPropertyValue) {
+            throw new Error(`Integration ${config.name}: generateQuote requires with.customer (property name)`);
+        }
+        const customerLink = await params.instance.getPropertyValue(customerProperty);
+
+        const context: Record<string, any> = {
+            ...(await this.buildContext(config, params)),
+            externalId: customerLink,
+            institution: { name: cleanLinkName(customerLink), link: customerLink, email: '' }
+        };
+
+        // Find-or-create du client (external_id déterministe)
+        let customer = (await this.call(config, customerSpec.match!, context)).value;
+        if (!customer) {
+            customer = (await this.call(config, customerSpec.create!, context)).value;
+        }
+
+        // Devis en draft (ajustable, non numéroté)
+        const quote = (await this.call(config, quoteSpec.create!, { ...context, customer })).value;
+
+        // Lignes
+        for (const line of params.lines || []) {
+            await this.call(config, lineSpec.create!, {
+                ...context,
+                customer,
+                quote,
+                ...line
+            });
+        }
+
+        return { quote, customer };
+    }
+
+    // ------------------------------------------------------------------
+    // Flow invoicing : validateQuote (validation + PDF + attachement)
+    // ------------------------------------------------------------------
+
+    private async validateQuote(config: IntegrationConfig, params: FlowParams): Promise<any> {
+        const quoteSpec = config.operations.quote!;
+
+        const context: Record<string, any> = {
+            ...(await this.buildContext(config, params)),
+            quote: params.quote,
+            customer: params.customer
+        };
+
+        const validated = (await this.call(config, quoteSpec.validate!, context)).value;
+        const quote = { ...(params.quote || {}), ...(validated || {}) };
+
+        const pdfBytes = (await this.call(config, quoteSpec.pdf!, { ...context, quote })).value;
+
+        // Résolution du chemin du PDF
+        const resultConfig = config.result || {};
+        const resolver = new PlaceholderResolver({
+            quote,
+            customer: params.customer,
+            settings: context.settings,
+            options: context.options
+        });
+        const pdfFolder = resolver.resolveString(resultConfig.pdfFolder || 'Facturation');
+        const pdfName = resolver.resolveString(resultConfig.pdfName || 'Quote-{quote.id}.pdf');
+        const pdfPath = `${pdfFolder}/${pdfName}`;
+
+        await this.app.createFile(pdfPath, pdfBytes);
+
+        // Attachement dans la fiche (ex: financeurs[].devis + iptId)
+        const attach = resultConfig.attach;
+        if (attach && params.instance?.getPropertyValue) {
+            const customerProperty = params.with?.customer;
+            const matchValue = customerProperty
+                ? await params.instance.getPropertyValue(customerProperty)
+                : undefined;
+
+            const current = await params.instance.getPropertyValue(attach.property);
+            const entries = Array.isArray(current)
+                ? current.map((entry: any) => ({ ...entry }))
+                : [];
+
+            let entry = attach.entryMatch
+                ? entries.find((e: any) => e[attach.entryMatch!] === matchValue)
+                : undefined;
+            if (!entry) {
+                entry = attach.entryMatch ? { [attach.entryMatch]: matchValue } : {};
+                entries.push(entry);
+            }
+
+            entry[attach.field] = pdfPath;
+            if (attach.idField && quote.id !== undefined) {
+                entry[attach.idField] = quote.id;
+            }
+
+            await params.instance.updatePropertyValue(attach.property, entries);
+        }
+
+        return { quote, pdfPath };
+    }
+
+    // ------------------------------------------------------------------
+    // Flow llm : chat
+    // ------------------------------------------------------------------
+
+    private async chat(config: IntegrationConfig, params: FlowParams): Promise<any> {
+        const chatSpec = config.operations.chat!;
+
+        const context: Record<string, any> = {
+            ...(await this.buildContext(config, params)),
+            prompt: params.prompt,
+            ...params.with
+        };
+
+        const result = await this.call(config, chatSpec, context);
+        return result.value;
+    }
+}
