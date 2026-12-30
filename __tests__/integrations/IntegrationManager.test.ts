@@ -863,3 +863,65 @@ describe('IntegrationManager - client direct (bouton par entrée financeur)', ()
         expect(createQuote?.body).toMatchObject({ customer: '99' });
     });
 });
+
+describe('IntegrationManager - writeBack scalaire (propriété simple de la fiche)', () => {
+    const pushValidateRoutes = (routes: any[]) => {
+        routes.push(
+            { match: c => c.url === 'https://auth.example.com/refresh/', respond: () => ({ status: 200, data: { access: 'A' } }) },
+            { match: c => c.method === 'POST' && c.url === 'https://api.example.com/inv/api/v5/invoices/77/validate/', respond: () => ({ status: 200, data: { id: 77, status: 'validated', invoice_number: 'DEV-2026-001' } }) },
+            { match: c => c.method === 'GET' && c.url === 'https://api.example.com/inv/api/v5/invoices/77/pdf/', respond: () => ({ status: 200, bytes: new Uint8Array([1]) }) }
+        );
+    };
+
+    it('une règle avec value écrit une valeur simple (ex: etat = Devis envoyé)', async () => {
+        const { manager, routes } = buildManager();
+        pushValidateRoutes(routes);
+
+        const instance = {
+            getPropertyValue: jest.fn()
+                .mockResolvedValueOnce('[[Mairie de Grenoble]]')   // with.customer
+                .mockResolvedValueOnce([                           // attach.financeurs
+                    { financeur: '[[Mairie de Grenoble]]' }
+                ]),
+            updatePropertyValue: jest.fn().mockResolvedValue(undefined)
+        };
+
+        await manager.executeFlow('IpaidThat', 'validateQuote', {
+            instance,
+            with: { customer: 'institution' },
+            quote: { id: 77, invoice_number: 'DEV-2026-001' },
+            customer: { id: 42, name: 'Mairie de Grenoble' },
+            options: {},
+            writeBack: [
+                { property: 'etat', value: 'Devis envoyé' }
+            ]
+        });
+
+        expect(instance.updatePropertyValue).toHaveBeenCalledWith('etat', 'Devis envoyé');
+    });
+
+    it('une règle avec value résout aussi les placeholders', async () => {
+        const { manager, routes } = buildManager();
+        pushValidateRoutes(routes);
+
+        const instance = {
+            getPropertyValue: jest.fn()
+                .mockResolvedValueOnce('[[Mairie de Grenoble]]')
+                .mockResolvedValueOnce([{ financeur: '[[Mairie de Grenoble]]' }]),
+            updatePropertyValue: jest.fn().mockResolvedValue(undefined)
+        };
+
+        await manager.executeFlow('IpaidThat', 'validateQuote', {
+            instance,
+            with: { customer: 'institution' },
+            quote: { id: 77, invoice_number: 'DEV-2026-001' },
+            customer: { id: 42, name: 'Mairie de Grenoble' },
+            options: {},
+            writeBack: [
+                { property: 'reference', value: 'Devis {quote.invoice_number}' }
+            ]
+        });
+
+        expect(instance.updatePropertyValue).toHaveBeenCalledWith('reference', 'Devis DEV-2026-001');
+    });
+});

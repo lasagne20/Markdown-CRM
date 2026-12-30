@@ -5,7 +5,7 @@ import { ClassConfig } from './interfaces';
 import { Data } from '../vault/Data';
 import { IFile } from '../interfaces/IApp';
 import { TemplateEngine } from './TemplateEngine';
-import { WriteBackRule } from '../integrations/types';
+import { WriteBackRule, WriteBackScalarRule } from '../integrations/types';
 
 /**
  * Process trigger types
@@ -83,7 +83,7 @@ export interface IntegrationAction extends BaseAction {
      * Écritures différées à la validation d'un devis : montants calculés
      * par l'outil vers des entrées de la fiche (ex: financeurs[].montant).
      */
-    writeBack?: WriteBackRule[];
+    writeBack?: Array<WriteBackRule | WriteBackScalarRule>;
 }
 
 /**

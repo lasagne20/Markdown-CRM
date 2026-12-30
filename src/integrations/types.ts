@@ -141,6 +141,17 @@ export interface WriteBackRule {
     amount: string;
 }
 
+/**
+ * Variante scalaire : écrit une valeur simple (avec placeholders)
+ * dans une propriété de la fiche (ex: etat = "Devis envoyé").
+ */
+export interface WriteBackScalarRule {
+    /** Propriété cible (ex: etat) */
+    property: string;
+    /** Valeur : template de placeholders (ex: "Devis {quote.invoice_number}") */
+    value: string;
+}
+
 /** Paramètres passés à un flow (depuis IntegrationAction ou le plugin) */
 export interface FlowParams {
     instance?: any;
@@ -150,7 +161,7 @@ export interface FlowParams {
     /** Données client enrichies (siret, adresse...) : priment sur la note liée */
     customerData?: Record<string, any>;
     /** Écritures à la validation du devis (config du process CRM) */
-    writeBack?: WriteBackRule[];
+    writeBack?: Array<WriteBackRule | WriteBackScalarRule>;
     lines?: Array<{
         name: string;
         unitPrice: string;

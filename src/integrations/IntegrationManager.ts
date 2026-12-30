@@ -551,9 +551,24 @@ export class IntegrationManager {
 
             // Montants calculés par l'outil -> entrées de la fiche
             // (ex: financeurs[].montant = HT remisé, partenariats[].montant
-            // = co-financement). Uniquement à la validation : montants
-            // définitifs.
+            // = co-financement) ou valeurs simples (ex: etat). Uniquement
+            // à la validation : données définitives.
             for (const rule of writeBackRules || []) {
+                const amountResolver = new PlaceholderResolver({
+                    quote,
+                    customer: params.customer,
+                    options: context.options
+                });
+
+                // Variante scalaire : propriété simple (ex: etat)
+                if ('value' in rule) {
+                    const resolvedValue = amountResolver.resolveString(rule.value);
+                    if (resolvedValue !== '') {
+                        await params.instance.updatePropertyValue(rule.property, resolvedValue);
+                    }
+                    continue;
+                }
+
                 const current = await params.instance.getPropertyValue(rule.property);
                 if (!Array.isArray(current)) { continue; }
                 const entries = current.map((entry: any) => ({ ...entry }));
@@ -567,11 +582,6 @@ export class IntegrationManager {
                         : entries[0];
                 if (!entry) { continue; }
 
-                const amountResolver = new PlaceholderResolver({
-                    quote,
-                    customer: params.customer,
-                    options: context.options
-                });
                 const amount = Number(amountResolver.resolveString(rule.amount));
                 if (Number.isFinite(amount)) {
                     entry[rule.amountField] = amount;
