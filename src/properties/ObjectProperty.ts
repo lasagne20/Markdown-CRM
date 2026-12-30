@@ -19,6 +19,12 @@ export class ObjectProperty extends Property{
     public allowMove : boolean = true;
     public display : string = "object"; // Organization mode: "object", "table", "tabs"
     public displayContainer? : DisplayContainer; // Custom layout for properties within each object
+    /**
+     * Boutons rendus dans chaque entrée (ex: "Générer devis" par
+     * financeur). Le clic exécute le process avec l'entrée cliquée
+     * comme contexte ({entry.champ} dans les `with` des actions).
+     */
+    public entryButtons?: Array<{ label?: string; icon?: string; process?: string; className?: string }>;
     protected containerElement?: HTMLDivElement; // Store container reference for reliable reload
 
     constructor(name: string, vault: Vault, properties: { [key: string]: Property }, args: { allowMove?: boolean, appendFirst?: boolean, tooltip?: string, display?: string, displayContainer?: DisplayContainer, [key: string]: any} = {}) {
@@ -384,6 +390,12 @@ export class ObjectProperty extends Property{
             th.textContent = property.title || property.name;
             headerRow.appendChild(th);
         });
+        // Colonne des boutons par entrée (ex: "Générer devis")
+        if (this.entryButtons && this.entryButtons.length) {
+            const thButtons = document.createElement("th");
+            thButtons.classList.add("metadata-object-entry-buttons-head");
+            headerRow.appendChild(thButtons);
+        }
         // Ajouter une colonne pour le bouton de suppression
         const thDelete = document.createElement("th");
         headerRow.appendChild(thDelete);
@@ -404,6 +416,16 @@ export class ObjectProperty extends Property{
                     row.appendChild(td);
                 });
 
+                // Boutons par entrée
+                if (this.entryButtons && this.entryButtons.length) {
+                    const tdButtons = document.createElement("td");
+                    tdButtons.classList.add("metadata-object-entry-buttons");
+                    for (const buttonConfig of this.entryButtons) {
+                        tdButtons.appendChild(this.createEntryButton(buttonConfig, objects));
+                    }
+                    row.appendChild(tdButtons);
+                }
+
                 // Cellule pour le bouton de suppression
                 const tdDelete = document.createElement("td");
                 tdDelete.classList.add("metadata-object-delete-cell");
@@ -415,6 +437,40 @@ export class ObjectProperty extends Property{
                 table.appendChild(row);
             });
         }
+    }
+
+    /**
+     * Bouton d'entrée (entryButtons) : le clic émet un évènement
+     * "crm-entry-process" qui remonte jusqu'au DisplayRenderer de la
+     * fiche, qui exécute le process avec l'entrée cliquée comme
+     * contexte ({entry.champ} dans les `with` des actions).
+     */
+    createEntryButton(buttonConfig: { label?: string; icon?: string; process?: string; className?: string }, entry: any): HTMLButtonElement {
+        const button = document.createElement("button");
+        button.classList.add("metadata-object-entry-button");
+        button.textContent = buttonConfig.label || "Action";
+
+        if (buttonConfig.icon && this.vault?.app) {
+            const icon = document.createElement("span");
+            icon.classList.add("button-icon");
+            (this.vault.app as any).setIcon(icon, buttonConfig.icon);
+            button.insertBefore(icon, button.firstChild);
+        }
+
+        if (buttonConfig.className) {
+            button.classList.add(buttonConfig.className);
+        }
+
+        button.addEventListener("click", (e) => {
+            e.stopPropagation();
+            button.dispatchEvent(new CustomEvent("crm-entry-process", {
+                detail: { process: buttonConfig.process, entry },
+                bubbles: true,
+                composed: true
+            }));
+        });
+
+        return button;
     }
 
     createTabs(values: any, update: (value: any) => Promise<void>, container: HTMLDivElement, activeTabIndex?: number) {
@@ -691,6 +747,17 @@ export class ObjectProperty extends Property{
         deleteButton.style.right = "0";
         row.style.position = "relative";
         row.appendChild(deleteButton);
+
+        // Boutons par entrée (ex: "Générer devis" par financeur),
+        // placés à côté du bouton de suppression
+        if (this.entryButtons && this.entryButtons.length) {
+            const buttons = document.createElement("div");
+            buttons.classList.add("metadata-object-entry-buttons");
+            for (const buttonConfig of this.entryButtons) {
+                buttons.appendChild(this.createEntryButton(buttonConfig, objects));
+            }
+            row.appendChild(buttons);
+        }
 
         if (this.displayContainer) {
             // Utiliser le displayContainer personnalisé pour le layout

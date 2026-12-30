@@ -5,6 +5,7 @@ import { ClassConfig } from './interfaces';
 import { Data } from '../vault/Data';
 import { IFile } from '../interfaces/IApp';
 import { TemplateEngine } from './TemplateEngine';
+import { WriteBackRule } from '../integrations/types';
 
 /**
  * Process trigger types
@@ -78,6 +79,11 @@ export interface IntegrationAction extends BaseAction {
     flow: string;
     with?: Record<string, any>;
     assign?: string; // property receiving the flow result
+    /**
+     * Écritures différées à la validation d'un devis : montants calculés
+     * par l'outil vers des entrées de la fiche (ex: financeurs[].montant).
+     */
+    writeBack?: WriteBackRule[];
 }
 
 /**
@@ -179,9 +185,13 @@ export class ProcessManager {
 
     /**
      * Execute a process manually (e.g., from a button)
+     *
+     * @param entryContext Entrée d'une ObjectProperty cliquée
+     * (entryButtons) : expose les champs de l'entrée aux placeholders
+     * {entry.x} des actions.
      */
-    async execute(processConfig: ProcessConfig, instance: Classe): Promise<void> {
-        
+    async execute(processConfig: ProcessConfig, instance: Classe, entryContext?: any): Promise<void> {
+
         // Evaluate conditions (pass instance as currentDocument for context)
         const conditionsMet = await this.conditionManager.evaluateConditions(
             processConfig.conditions,
@@ -196,7 +206,7 @@ export class ProcessManager {
 
         // Execute all actions in order
         for (const action of processConfig.actions) {
-            await this.executeAction(action, instance, undefined);
+            await this.executeAction(action, instance, undefined, entryContext);
         }
     }
 
@@ -239,7 +249,8 @@ export class ProcessManager {
     private async executeAction(
         action: ProcessAction,
         instance: Classe,
-        changedProperty?: string
+        changedProperty?: string,
+        entryContext?: any
     ): Promise<void> {
 
         switch (action.type) {
@@ -260,7 +271,7 @@ export class ProcessManager {
                 break;
 
             case 'IntegrationAction':
-                await this.executeIntegrationAction(action as IntegrationAction, instance);
+                await this.executeIntegrationAction(action as IntegrationAction, instance, entryContext);
                 break;
 
             default:
@@ -275,7 +286,8 @@ export class ProcessManager {
      */
     private async executeIntegrationAction(
         action: IntegrationAction,
-        instance: Classe
+        instance: Classe,
+        entryContext?: any
     ): Promise<void> {
         const integrationManager = (this.vault as any).integrationManager;
         if (!integrationManager) {
@@ -286,9 +298,24 @@ export class ProcessManager {
             return;
         }
 
+        // Les valeurs `with` peuvent référencer l'entrée cliquée via
+        // {entry.champ} (bouton par entrée d'une ObjectProperty)
+        const withValues: Record<string, any> = {};
+        for (const [key, value] of Object.entries(action.with || {})) {
+            withValues[key] = (typeof value === 'string')
+                ? value.replace(/\{entry\.([^{}]+)\}/g, (_match, path: string) => {
+                    const entryValue = entryContext
+                        ? (path.trim().split('.').reduce((obj: any, segment: string) => obj?.[segment], entryContext))
+                        : undefined;
+                    return (entryValue === undefined || entryValue === null) ? '' : String(entryValue);
+                })
+                : value;
+        }
+
         const result = await integrationManager.executeFlow(action.tool, action.flow, {
             instance,
-            with: action.with || {}
+            with: withValues,
+            ...(action.writeBack ? { writeBack: action.writeBack } : {})
         });
 
         if (action.assign && result !== null && result !== undefined) {

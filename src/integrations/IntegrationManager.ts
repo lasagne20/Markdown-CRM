@@ -341,12 +341,16 @@ export class IntegrationManager {
         const quoteSpec = config.operations.quote!;
         const lineSpec = config.operations.line!;
 
-        // Client : propriété de la fiche désignée par with.customer
-        // (customerLink explicite s'il y a eu sélection dans le modal)
+        // Client : propriété de la fiche désignée par with.customer, ou
+        // lien direct (bouton par entrée : "{entry.financeur}" déjà résolu)
         const customerProperty = params.with?.customer;
         const customerLink = params.customerLink ??
-            (customerProperty && params.instance?.getPropertyValue
-                ? await params.instance.getPropertyValue(customerProperty)
+            (customerProperty
+                ? (typeof customerProperty === 'string' && customerProperty.includes('[[')
+                    ? customerProperty
+                    : params.instance?.getPropertyValue
+                        ? await params.instance.getPropertyValue(customerProperty)
+                        : undefined)
                 : undefined);
         if (!customerLink) {
             throw new Error(
@@ -511,34 +515,69 @@ export class IntegrationManager {
 
         await this.app.createFile(pdfPath, pdfBytes);
 
-        // Attachement dans la fiche (ex: financeurs[].devis + iptId)
+        // Attachement dans la fiche (ex: financeurs[].devis + iptId) et
+        // écriture des montants (writeBack du process) partagent la
+        // même valeur de comparaison : le lien client
         const attach = resultConfig.attach;
-        if (attach && params.instance?.getPropertyValue) {
+        const writeBackRules = params.writeBack;
+        if ((attach || writeBackRules) && params.instance?.getPropertyValue) {
             const customerProperty = params.with?.customer;
             const matchValue = params.customerLink ??
                 (customerProperty
                     ? await params.instance.getPropertyValue(customerProperty)
                     : undefined);
 
-            const current = await params.instance.getPropertyValue(attach.property);
-            const entries = Array.isArray(current)
-                ? current.map((entry: any) => ({ ...entry }))
-                : [];
+            if (attach) {
+                const current = await params.instance.getPropertyValue(attach.property);
+                const entries = Array.isArray(current)
+                    ? current.map((entry: any) => ({ ...entry }))
+                    : [];
 
-            let entry = attach.entryMatch
-                ? entries.find((e: any) => e[attach.entryMatch!] === matchValue)
-                : undefined;
-            if (!entry) {
-                entry = attach.entryMatch ? { [attach.entryMatch]: matchValue } : {};
-                entries.push(entry);
+                let entry = attach.entryMatch
+                    ? entries.find((e: any) => e[attach.entryMatch!] === matchValue)
+                    : undefined;
+                if (!entry) {
+                    entry = attach.entryMatch ? { [attach.entryMatch]: matchValue } : {};
+                    entries.push(entry);
+                }
+
+                entry[attach.field] = pdfPath;
+                if (attach.idField && quote.id !== undefined) {
+                    entry[attach.idField] = quote.id;
+                }
+
+                await params.instance.updatePropertyValue(attach.property, entries);
             }
 
-            entry[attach.field] = pdfPath;
-            if (attach.idField && quote.id !== undefined) {
-                entry[attach.idField] = quote.id;
-            }
+            // Montants calculés par l'outil -> entrées de la fiche
+            // (ex: financeurs[].montant = HT remisé, partenariats[].montant
+            // = co-financement). Uniquement à la validation : montants
+            // définitifs.
+            for (const rule of writeBackRules || []) {
+                const current = await params.instance.getPropertyValue(rule.property);
+                if (!Array.isArray(current)) { continue; }
+                const entries = current.map((entry: any) => ({ ...entry }));
 
-            await params.instance.updatePropertyValue(attach.property, entries);
+                const isEmptyAmount = (v: any) =>
+                    v === undefined || v === null || v === '';
+                const entry = rule.entryMatch === 'firstEmpty'
+                    ? entries.find((e: any) => isEmptyAmount(e[rule.amountField]))
+                    : rule.entryMatch
+                        ? entries.find((e: any) => e[rule.entryMatch!] === matchValue)
+                        : entries[0];
+                if (!entry) { continue; }
+
+                const amountResolver = new PlaceholderResolver({
+                    quote,
+                    customer: params.customer,
+                    options: context.options
+                });
+                const amount = Number(amountResolver.resolveString(rule.amount));
+                if (Number.isFinite(amount)) {
+                    entry[rule.amountField] = amount;
+                    await params.instance.updatePropertyValue(rule.property, entries);
+                }
+            }
         }
 
         return { quote, pdfPath };

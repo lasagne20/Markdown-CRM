@@ -122,6 +122,25 @@ export interface IntegrationConfig {
     result?: ResultConfig;
 }
 
+/**
+ * Écriture différée à la validation d'un devis : montant calculé
+ * depuis la réponse de l'outil (placeholders {quote.*}, arithmétique
+ * inline "{a - b}") vers une entrée d'une ObjectProperty de la fiche.
+ */
+export interface WriteBackRule {
+    /** ObjectProperty cible (ex: financeurs, partenariats) */
+    property: string;
+    /**
+     * Champ de l'entrée comparé au lien client (ex: financeur) ou
+     * "firstEmpty" : première entrée dont amountField est vide.
+     */
+    entryMatch?: string;
+    /** Champ de l'entrée recevant le montant (ex: montant) */
+    amountField: string;
+    /** Montant : template de placeholders (ex: "{quote.subtotal}") */
+    amount: string;
+}
+
 /** Paramètres passés à un flow (depuis IntegrationAction ou le plugin) */
 export interface FlowParams {
     instance?: any;
@@ -130,6 +149,8 @@ export interface FlowParams {
     customerLink?: string;
     /** Données client enrichies (siret, adresse...) : priment sur la note liée */
     customerData?: Record<string, any>;
+    /** Écritures à la validation du devis (config du process CRM) */
+    writeBack?: WriteBackRule[];
     lines?: Array<{
         name: string;
         unitPrice: string;

@@ -83,23 +83,23 @@ export class ClassConfigManager {
                 return container;
             }
 
-            async executeProcess(processName: string): Promise<void> {
+            async executeProcess(processName: string, entryContext?: any): Promise<void> {
                 if (!processName) {
                     console.warn('No process name specified for button');
                     return;
                 }
-                
+
                 const processes = config.process || [];
                 const process = processes.find(p => p.name === processName);
-                
+
                 if (!process) {
                     console.warn(`Process not found: ${processName}`);
                     return;
                 }
-                
+
                 try {
                     const processManager = new ProcessManager(this.vault);
-                    await processManager.execute(process, this);
+                    await processManager.execute(process, this, entryContext);
                 } catch (error) {
                     console.error(`Error executing process ${processName}:`, error);
                 }

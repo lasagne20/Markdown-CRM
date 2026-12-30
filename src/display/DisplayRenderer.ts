@@ -224,6 +224,19 @@ export class DisplayRenderer {
             this.trackComputedWidget(item, property, result);
         }
 
+        // Boutons par entrée (entryButtons des ObjectProperty) : le
+        // clic émet "crm-entry-process" qui remonte jusqu'ici ; on
+        // exécute le process avec l'entrée cliquée comme contexte
+        if (result) {
+            result.addEventListener('crm-entry-process', async (event: Event) => {
+                const detail = (event as CustomEvent).detail;
+                const context = this.context as any;
+                if (detail?.process && context?.executeProcess) {
+                    await context.executeProcess(detail.process, detail.entry);
+                }
+            });
+        }
+
         return result;
     }
 

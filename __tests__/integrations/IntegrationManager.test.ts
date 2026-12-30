@@ -714,3 +714,152 @@ describe('IntegrationManager - remise globale et descriptions de lignes', () => 
         expect(lineCalls[1]?.body).not.toHaveProperty('additional_info');
     });
 });
+
+describe('IntegrationManager - writeBack à la validation du devis', () => {
+    /**
+     * Instance à état : updatePropertyValue écrit réellement, comme la
+     * vraie Classe qui relit le fichier (l'attach et le writeBack
+     * s'enchaînent sur la même propriété).
+     */
+    const buildStatefulInstance = () => {
+        const store: Record<string, any> = {
+            institution: '[[Mairie de Grenoble]]',
+            financeurs: [
+                { financeur: '[[Mairie de Grenoble]]', montant: 500 },
+                { financeur: '[[Conseil départemental]]', montant: 200 }
+            ],
+            partenariats: [
+                { partenariat: '[[Partenariat TE38 2026]]' }
+            ]
+        };
+        return {
+            store,
+            getPropertyValue: jest.fn(async (name: string) => store[name]),
+            updatePropertyValue: jest.fn(async (name: string, value: any) => {
+                store[name] = value;
+            })
+        };
+    };
+
+    const pushValidateRoutes = (routes: any[]) => {
+        routes.push(
+            { match: c => c.url === 'https://auth.example.com/refresh/', respond: () => ({ status: 200, data: { access: 'ACCESS_1' } }) },
+            {
+                match: c => c.method === 'POST' && c.url === 'https://api.example.com/inv/api/v5/invoices/77/validate/',
+                respond: () => ({ status: 200, data: { id: 77, status: 'validated', invoice_number: 'DEV-2026-001' } })
+            },
+            {
+                match: c => c.method === 'GET' && c.url === 'https://api.example.com/inv/api/v5/invoices/77/pdf/',
+                respond: () => ({ status: 200, bytes: new Uint8Array([1, 2, 3]) })
+            }
+        );
+    };
+
+    it('écrit les montants (entryMatch + firstEmpty) après validation', async () => {
+        const { manager, routes } = buildManager();
+        pushValidateRoutes(routes);
+
+        const instance = buildStatefulInstance();
+        await manager.executeFlow('IpaidThat', 'validateQuote', {
+            instance,
+            with: { customer: 'institution' },
+            quote: { id: 77, subtotal: 560, subtotal_without_global_discount: 1400 },
+            customer: { id: 42, name: 'Mairie de Grenoble' },
+            options: {},
+            writeBack: [
+                {
+                    property: 'financeurs',
+                    entryMatch: 'financeur',
+                    amountField: 'montant',
+                    amount: '{quote.subtotal}'
+                },
+                {
+                    property: 'partenariats',
+                    entryMatch: 'firstEmpty',
+                    amountField: 'montant',
+                    amount: '{quote.subtotal_without_global_discount - quote.subtotal}'
+                }
+            ]
+        });
+
+        // Financeur matché : montant 560 (HT remisé) + attach PDF/iptId
+        expect(instance.store.financeurs[0]).toMatchObject({
+            financeur: '[[Mairie de Grenoble]]',
+            montant: 560,
+            iptId: 77
+        });
+        expect(instance.store.financeurs[0].devis).toContain('DEV-2026-001');
+        // L'autre financeur est intact
+        expect(instance.store.financeurs[1]).toEqual({ financeur: '[[Conseil départemental]]', montant: 200 });
+        // Partenariat : première entrée sans montant reçoit le co-financement
+        expect(instance.store.partenariats[0]).toEqual({
+            partenariat: '[[Partenariat TE38 2026]]',
+            montant: 840
+        });
+    });
+
+    it('firstEmpty ne fait rien si aucune entrée n a de montant vide', async () => {
+        const { manager, routes } = buildManager();
+        pushValidateRoutes(routes);
+
+        const instance = buildStatefulInstance();
+        instance.store.partenariats[0].montant = 300;
+        await manager.executeFlow('IpaidThat', 'validateQuote', {
+            instance,
+            with: { customer: 'institution' },
+            quote: { id: 77, subtotal: 560, subtotal_without_global_discount: 1400 },
+            customer: { id: 42, name: 'Mairie de Grenoble' },
+            options: {},
+            writeBack: [
+                { property: 'partenariats', entryMatch: 'firstEmpty', amountField: 'montant', amount: '{quote.subtotal}' }
+            ]
+        });
+
+        expect(instance.store.partenariats[0].montant).toBe(300);
+    });
+
+    it('sans writeBack : comportement inchangé (attach seul)', async () => {
+        const { manager, routes } = buildManager();
+        pushValidateRoutes(routes);
+
+        const instance = buildStatefulInstance();
+        await manager.executeFlow('IpaidThat', 'validateQuote', {
+            instance,
+            with: { customer: 'institution' },
+            quote: { id: 77 },
+            customer: { id: 42, name: 'Mairie de Grenoble' },
+            options: {}
+        });
+
+        expect(instance.store.financeurs[0].montant).toBe(500);
+        expect(instance.store.partenariats[0]).toEqual({ partenariat: '[[Partenariat TE38 2026]]' });
+    });
+});
+
+describe('IntegrationManager - client direct (bouton par entrée financeur)', () => {
+    it('generateQuote : with.customer peut être un lien direct, sans lecture de propriété', async () => {
+        const { manager, calls, routes } = buildManager();
+
+        routes.push(
+            { match: c => c.url === 'https://auth.example.com/refresh/', respond: () => ({ status: 200, data: { access: 'A' } }) },
+            { match: c => c.method === 'GET' && c.url === 'https://api.example.com/inv/api/v5/customers/', respond: () => ({ status: 200, data: { count: 1, results: [{ id: 99, name: 'TE38' }] } }) },
+            { match: c => c.method === 'POST' && c.url === 'https://api.example.com/inv/api/v5/invoices/', respond: () => ({ status: 201, data: { id: 78, status: 'draft' } }) },
+            { match: c => c.method === 'POST' && c.url === 'https://api.example.com/inv/api/v5/invoicesimpleitems/', respond: () => ({ status: 201, data: { id: 1 } }) }
+        );
+
+        const instance = buildInstance();
+        await manager.executeFlow('IpaidThat', 'generateQuote', {
+            instance,
+            with: { customer: '[[TE38]]' },
+            lines: [{ name: 'Animation', unitPrice: '500', quantity: '1', taxPercent: '20' }]
+        });
+
+        // Le lien direct est utilisé comme external_id, sans getPropertyValue('[[TE38]]')
+        const matchCall = calls.find(c => c.method === 'GET' && c.url.endsWith('/customers/'));
+        expect(matchCall?.query).toMatchObject({ external_id: '[[TE38]]' });
+        expect(instance.getPropertyValue).not.toHaveBeenCalledWith('[[TE38]]');
+
+        const createQuote = calls.find(c => c.url.endsWith('/invoices/') && c.method === 'POST');
+        expect(createQuote?.body).toMatchObject({ customer: '99' });
+    });
+});

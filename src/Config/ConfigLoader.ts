@@ -333,6 +333,9 @@ export class ConfigLoader {
                 if (config.appendFirst !== undefined) {
                     objOptions.appendFirst = config.appendFirst;
                 }
+                if (config.entryButtons) {
+                    objOptions.entryButtons = config.entryButtons;
+                }
                 return new ObjectProperty(propertyName, this.vault, objProperties, objOptions);
             
             case 'RatingProperty':

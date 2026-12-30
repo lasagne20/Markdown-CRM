@@ -130,3 +130,93 @@ describe('ProcessManager - IntegrationAction', () => {
         await expect(processManager.execute(process as any, instance)).resolves.toBeUndefined();
     });
 });
+
+describe('ProcessManager - IntegrationAction avec contexte d entrée (entryButtons)', () => {
+    let mockVault: any;
+    let processManager: ProcessManager;
+    let instance: any;
+    let integrationManager: { executeFlow: jest.Mock };
+
+    beforeEach(() => {
+        const mockApp: any = {
+            getVaultPath: jest.fn().mockReturnValue('/vault'),
+            getName: jest.fn().mockReturnValue('TestVault'),
+            listFiles: jest.fn().mockResolvedValue([]),
+            setIcon: jest.fn()
+        };
+
+        integrationManager = { executeFlow: jest.fn().mockResolvedValue({}) };
+
+        mockVault = {
+            app: mockApp,
+            conditionManager: new ConditionManager(mockApp as any),
+            getDynamicClassFactory: jest.fn().mockReturnValue(null),
+            integrationManager
+        };
+
+        processManager = new ProcessManager(mockVault as any);
+
+        instance = {
+            getPropertyValue: jest.fn().mockResolvedValue('[[Mairie de Grenoble]]'),
+            updatePropertyValue: jest.fn().mockResolvedValue(undefined)
+        };
+    });
+
+    it('résout {entry.financeur} avec l entrée cliquée et passe writeBack au flow', async () => {
+        const process = {
+            name: 'GenerateQuote',
+            description: 'Generate a quote for the financeur of the clicked row',
+            triggers: ['onButton' as any],
+            conditions: [],
+            actions: [
+                {
+                    type: 'IntegrationAction' as const,
+                    tool: 'IpaidThat',
+                    flow: 'generateQuote',
+                    with: { customer: '{entry.financeur}' },
+                    writeBack: [
+                        { property: 'financeurs', entryMatch: 'financeur', amountField: 'montant', amount: '{quote.subtotal}' },
+                        { property: 'partenariats', entryMatch: 'firstEmpty', amountField: 'montant', amount: '{quote.subtotal_without_global_discount - quote.subtotal}' }
+                    ]
+                }
+            ]
+        };
+
+        await processManager.execute(
+            process as any, instance,
+            { financeur: '[[TE38]]', montant: '' }
+        );
+
+        expect(integrationManager.executeFlow).toHaveBeenCalledWith('IpaidThat', 'generateQuote', {
+            instance,
+            with: { customer: '[[TE38]]' },
+            writeBack: [
+                { property: 'financeurs', entryMatch: 'financeur', amountField: 'montant', amount: '{quote.subtotal}' },
+                { property: 'partenariats', entryMatch: 'firstEmpty', amountField: 'montant', amount: '{quote.subtotal_without_global_discount - quote.subtotal}' }
+            ]
+        });
+    });
+
+    it('sans entryContext, {entry.x} résout en chaîne vide (bouton global)', async () => {
+        const process = {
+            name: 'GenerateQuote',
+            triggers: ['onButton' as any],
+            conditions: [],
+            actions: [
+                {
+                    type: 'IntegrationAction' as const,
+                    tool: 'IpaidThat',
+                    flow: 'generateQuote',
+                    with: { customer: 'financeurs.financeur' }
+                }
+            ]
+        };
+
+        await processManager.execute(process as any, instance);
+
+        expect(integrationManager.executeFlow).toHaveBeenCalledWith('IpaidThat', 'generateQuote', {
+            instance,
+            with: { customer: 'financeurs.financeur' }
+        });
+    });
+});

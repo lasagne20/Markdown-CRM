@@ -47,10 +47,27 @@ export class PlaceholderResolver {
     /**
      * Résout une chaîne : "{customer.id} - {quote.total}" -> "42 - 500".
      * Valeurs absentes -> chaîne vide. Sans placeholder -> inchangé.
+     *
+     * Arithmétique inline : "{a.b - c.d}" (ou +) entre deux champs
+     * numériques donne le résultat du calcul ; tout autre cas retombe
+     * sur la simple substitution.
      */
     resolveString(template: string): string {
         return template.replace(/\{([^{}]+)\}/g, (_match, rawPath: string) => {
-            const value = getPath(this.context, rawPath.trim());
+            const raw = rawPath.trim();
+            const arithmetic = raw.match(/^([\w.[\]]+)\s*([+-])\s*([\w.[\]]+)$/);
+            if (arithmetic) {
+                const a = getPath(this.context, arithmetic[1]);
+                const b = getPath(this.context, arithmetic[3]);
+                if (a !== undefined && a !== null && b !== undefined && b !== null) {
+                    const na = Number(a);
+                    const nb = Number(b);
+                    if (Number.isFinite(na) && Number.isFinite(nb)) {
+                        return String(arithmetic[2] === '+' ? na + nb : na - nb);
+                    }
+                }
+            }
+            const value = getPath(this.context, raw);
             return (value === undefined || value === null) ? '' : String(value);
         });
     }

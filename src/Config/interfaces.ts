@@ -21,6 +21,12 @@ export interface PropertyConfig {
     conditions?: Condition[]; // Conditions for filtering FileProperty and MultiFileProperty selections
     allowMove?: boolean; // Pour ObjectProperty - activer/désactiver le drag-and-drop (default: true)
     appendFirst?: boolean; // Pour ObjectProperty - ajouter les nouveaux items en premier (default: false)
+    /**
+     * Pour ObjectProperty - boutons rendus dans chaque entrée
+     * (ex: "Générer devis" par financeur). Le clic exécute le process
+     * avec l'entrée comme contexte ({entry.champ} dans les `with`).
+     */
+    entryButtons?: Array<{ label?: string; icon?: string; process?: string; className?: string }>;
     derivedFrom?: string; // Pour RangeDateProperty - chemin des dates dérivées (ex: "animations.date") : range min-max calculé, readonly quand résolu
 }
 

@@ -93,3 +93,34 @@ describe('pickPath', () => {
         expect(pickPath(data, 'message.content')).toBe('Bonjour');
     });
 });
+
+describe('PlaceholderResolver - arithmétique inline', () => {
+    const resolver = new PlaceholderResolver({
+        quote: {
+            subtotal: 560,
+            subtotal_without_global_discount: 1400,
+            tax_amount: 112
+        }
+    });
+
+    it('{a - b} : soustraction entre deux champs numériques', () => {
+        expect(resolver.resolveString('{quote.subtotal_without_global_discount - quote.subtotal}')).toBe('840');
+    });
+
+    it('{a + b} : addition entre deux champs numériques', () => {
+        expect(resolver.resolveString('{quote.subtotal + quote.tax_amount}')).toBe('672');
+    });
+
+    it('un champ manquant -> résolution normale (chaîne vide)', () => {
+        expect(resolver.resolveString('{quote.unknown - quote.subtotal}')).toBe('');
+    });
+
+    it('un champ non numérique -> résolution normale', () => {
+        const r = new PlaceholderResolver({ a: 'foo', b: 'bar' });
+        expect(r.resolveString('{a - b}')).toBe('');
+    });
+
+    it('les placeholders simples restent inchangés', () => {
+        expect(resolver.resolveString('{quote.subtotal}')).toBe('560');
+    });
+});
