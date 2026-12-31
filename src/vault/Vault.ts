@@ -109,6 +109,150 @@ export class Vault {
     }
 
     /**
+     * Rewrite the wikilinks pointing to a renamed file, including the ones
+     * Obsidian does NOT update automatically: links nested inside complex
+     * YAML values (ObjectProperty entries such as `clients: [{client:
+     * "[[Institutions/Old.md|Old]]"}]`). Obsidian only fixes body links and
+     * simple frontmatter properties; nested links keep pointing to the old
+     * path and the relation is lost.
+     *
+     * Matched link forms (alias, if any, is preserved; the .md extension is
+     * kept only when the original link had one):
+     *   - [[full/old/path.md|alias]] and [[full/old/path|alias]]
+     *   - [[partial/old/path|alias]] — a segment suffix of the old path
+     *     (Obsidian resolves partial paths by suffix): rewritten to the
+     *     matching suffix of the new path
+     *   - [[Old Name]] — name-only, rewritten to the new name; skipped
+     *     when another file still carries the old name (ambiguous target)
+     *
+     * Only the files whose metadata actually changed are written back (via
+     * app.updateMetadata, merged by the host).
+     *
+     * @param oldPath - Path of the file before the rename (with .md)
+     * @param newPath - Path of the file after the rename (with .md)
+     */
+    async updateLinksOnRename(oldPath: string, newPath: string): Promise<void> {
+        const stripMd = (p: string) => p.replace(/\.md$/i, '');
+        const oldBase = stripMd(oldPath);
+        const newBase = stripMd(newPath);
+        const oldName = oldBase.substring(oldBase.lastIndexOf('/') + 1);
+        const newName = newBase.substring(newBase.lastIndexOf('/') + 1);
+        if (oldBase === newBase) {
+            return;
+        }
+
+        const files = await this.listFiles();
+        if (files.length === 0) {
+            return;
+        }
+
+        // Name-only guard: after the rename, if another file still carries
+        // the old name, a [[Old Name]] link is ambiguous — leave it alone
+        let oldNameStillExists = false;
+        for (const f of files) {
+            if (stripMd(f.name || '') === oldName) {
+                oldNameStillExists = true;
+                break;
+            }
+        }
+
+        /**
+         * Map a bare link target (no alias, no [[ ]]) to its new form when
+         * it refers to the renamed file; null when it does not.
+         */
+        const remapTarget = (rawTarget: string): string | null => {
+            const bare = stripMd(rawTarget.trim());
+            if (!bare) {
+                return null;
+            }
+            // Full path
+            if (bare === oldBase) {
+                return newBase;
+            }
+            // Partial path: segment suffix of the old path -> same-depth
+            // suffix of the new path (stays resolvable after the move)
+            if (bare.includes('/') && oldBase.endsWith('/' + bare)) {
+                const depth = bare.split('/').length;
+                const segments = newBase.split('/');
+                return segments.slice(-depth).join('/');
+            }
+            // Name-only
+            if (bare === oldName && !oldNameStillExists) {
+                return newName;
+            }
+            return null;
+        };
+
+        const linkRegex = /\[\[([^\]|]+?)(?:\|([^\]]*))?\]\]/g;
+
+        const rewriteString = (value: string): string => {
+            if (!value.includes('[[')) {
+                return value;
+            }
+            let changed = false;
+            const result = value.replace(linkRegex, (full: string, target: string, alias: string) => {
+                const newBare = remapTarget(target);
+                if (newBare === null) {
+                    return full;
+                }
+                changed = true;
+                const ext = /\.md$/i.test(target.trim()) ? '.md' : '';
+                return alias !== undefined
+                    ? `[[${newBare}${ext}|${alias}]]`
+                    : `[[${newBare}${ext}]]`;
+            });
+            return changed ? result : value;
+        };
+
+        const rewriteValue = (value: any): any => {
+            if (typeof value === 'string') {
+                return rewriteString(value);
+            }
+            if (Array.isArray(value)) {
+                let changed = false;
+                const mapped = value.map((v: any) => {
+                    const r = rewriteValue(v);
+                    if (r !== v) { changed = true; }
+                    return r;
+                });
+                return changed ? mapped : value;
+            }
+            if (value && typeof value === 'object') {
+                let changed = false;
+                const out: any = {};
+                for (const [k, v] of Object.entries(value)) {
+                    const r = rewriteValue(v);
+                    if (r !== v) { changed = true; }
+                    out[k] = r;
+                }
+                return changed ? out : value;
+            }
+            return value;
+        };
+
+        for (const file of files) {
+            // The renamed file itself cannot hold a stale link to itself
+            // worth rewriting here; skip it
+            if (file.path === newPath) {
+                continue;
+            }
+            let metadata: any;
+            try {
+                metadata = await this.app.getMetadata(file);
+            } catch {
+                continue;
+            }
+            if (!metadata || typeof metadata !== 'object') {
+                continue;
+            }
+            const rewritten = rewriteValue(metadata);
+            if (rewritten !== metadata) {
+                await this.app.updateMetadata(file, rewritten);
+            }
+        }
+    }
+
+    /**
      * Read scope : cache borné au rendu d'une page. Tant qu'au moins un
      * scope est ouvert, listFiles() sert un snapshot partagé (une seule
      * lecture de la propriété classe par fichier et par rendu) et
