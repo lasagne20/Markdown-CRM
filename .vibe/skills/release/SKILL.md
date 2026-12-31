@@ -49,6 +49,13 @@ Références officielles : Developer policies (docs.obsidian.md/Developer+polici
 - Pas de `console.log` de debug dans le code publié (warnings/erreurs seulement)
 - Pas d'eval, pas d'innerHTML sur du contenu non maîtrisé
 
+**Styles (styles.css du plugin)**
+- Auditer `git diff <dernier tag>..HEAD -- styles.css` : chaque NOUVEAU sélecteur doit être scopé sous un conteneur du plugin (`.crm-custom-display`, `.block-language-crm-display`, `.crm-quote-modal`, `.crm-prompt-buttons`, `.crm-data-table-container`, classes `.metadata-object-*` / `.metadata-line` qui sont propres à la lib, etc.)
+- AUCUN sélecteur global qui stylle toute l'app : `button`, `input`, `.mod-cta`, `.modal`, `.workspace`, `.suggestion`, classes cœur d'Obsidian stylées sans préfixe conteneur — c'est le type de fuite que la validation du store signale (un `button.mod-cta` global redéfinissait tous les boutons CTA de l'app)
+- NE JAMAIS copier un styles.css depuis la lib (elle n'en a pas) : appliquer uniquement les règles ajoutées/modifiées dans celui du plugin (divergence assumée)
+- Toute classe rendue par la lib (grep `classList.add` dans src/) doit avoir sa règle dans styles.css
+- Grep de contrôle : `grep -nE "^(button|input|body|html|\*|\.mod-|\.workspace|\.modal)" styles.css` → vide (hors commentaires)
+
 **Mécanique de soumission (déjà connue, re-vérifier)**
 - Tag de release = version du manifest.json, SANS préfixe « v »
 - `main.js` à la racine du repo, `manifest.json` valide (id sans « obsidian », description finissant par une ponctuation), `versions.json` à jour
