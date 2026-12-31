@@ -251,7 +251,7 @@ describe('DisplayRenderer - dataTable (entrées de données)', () => {
         expect(mockApp.open).toHaveBeenCalledWith(targetPath);
     });
 
-    it('le renommage est proposé (prérempli avec le nom de la donnée) et renomme la fiche', async () => {
+    it('le renommage est proposé (prérempli avec le nom ACTUEL de la fiche) et renomme la fiche', async () => {
         mockExistingFiche('Centre déjà créé');
         const targetPath = 'Instits/Centre de loisirs valencin.md';
         metadataStore.set(targetPath, {
@@ -280,9 +280,10 @@ describe('DisplayRenderer - dataTable (entrées de données)', () => {
         mergeButton.click();
         await new Promise((resolve) => setTimeout(resolve, 50));
 
-        // Prompt prérempli avec le nom de la donnée
+        // Prompt prérempli avec le nom ACTUEL de la fiche : l'existant
+        // prime sur la donnée, OK tel quel = garder le nom actuel
         const promptArgs = (mockApp.promptText as jest.Mock).mock.calls[0][0];
-        expect(promptArgs.value).toBe('Centre de loisirs Intercommunal de Dolomieu');
+        expect(promptArgs.value).toBe('Centre de loisirs valencin');
         // La fiche est renommée (même dossier, nouveau nom)
         expect(mockApp.move).toHaveBeenCalledWith(
             expect.objectContaining({ path: targetPath }),

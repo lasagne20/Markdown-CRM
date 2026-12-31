@@ -855,7 +855,9 @@ export class DisplayRenderer {
                     // champs déjà saisis
                     const metadata = await this.vault.app.getMetadata(targetFile) || {};
 
-                    // Renommage proposé : prérempli avec le nom de la donnée.
+                    // Renommage proposé : prérempli avec le nom ACTUEL de
+                    // la fiche (l'existant prime sur la donnée) — OK tel
+                    // quel = garder le nom actuel, la saisie reste libre.
                     // Annulé (null) ou texte vide → la fiche garde son nom.
                     // La fiche reste la même : seul son nom change.
                     let finalFicheName = currentFicheName;
@@ -863,7 +865,7 @@ export class DisplayRenderer {
                         && typeof this.vault.app.promptText === 'function') {
                         const proposed = await this.vault.app.promptText({
                             title: `Renommer « ${currentFicheName} » en ? (vide = garder le nom actuel)`,
-                            value: entryName
+                            value: currentFicheName
                         });
                         if (proposed && proposed.trim() && proposed.trim() !== currentFicheName) {
                             const newName = proposed.trim();
