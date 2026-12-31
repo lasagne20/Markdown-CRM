@@ -1,8 +1,10 @@
 /**
- * Déclaration d'une intégration (YAML dans le vault :
+ * Déclaration complète d'une intégration (YAML dans le vault :
  * Outils/Obsidian/Config/Integrations/<Outil>.yaml) : settings rendus
- * dynamiquement par le plugin, mapping des opérations HTTP et rangement
- * du résultat. Le chargement vit dans IntegrationConfigLoader.
+ * dynamiquement par le plugin, auth, mapping des opérations HTTP et
+ * rangement du résultat. Le chargement vit dans
+ * IntegrationConfigLoader ; la logique d'authentification (refresh
+ * JWT, clé statique, retry 401) dans AuthManager.
  */
 
 export type SettingType = 'secret' | 'text' | 'number';
@@ -13,6 +15,23 @@ export interface IntegrationSettingDecl {
     required?: boolean;
     help?: string;
     default?: any;
+}
+
+export interface AuthConfig {
+    type: 'jwt-refresh' | 'static-key';
+    /** Nom du setting contenant le token (lu via integrations.<outil>.<token>) */
+    token?: string;
+    refresh?: {
+        method: string;
+        url: string;
+        body?: any;
+        headers?: Record<string, string>;
+        extract?: string;
+    };
+    /** Headers résolus avec {token} (static-key) ou {access} (jwt-refresh) */
+    header?: Record<string, string>;
+    /** "refresh" : invalider et re-tenter une fois après un 401 */
+    on401?: string;
 }
 
 /**
@@ -77,9 +96,9 @@ export interface IntegrationConfig {
     icon?: string;
     enabled?: boolean;
     settings?: Record<string, IntegrationSettingDecl>;
-    /** Déclaration d'authentification — voir auth.ts / AuthManager */
-    auth?: import('./auth').AuthConfig;
-    /** Transport injecté — voir http.ts */
+    /** Déclaration d'authentification — logique dans AuthManager */
+    auth?: AuthConfig;
+    /** baseUrl et headers par défaut — transport injecté : voir http.ts */
     http?: { baseUrl: string; headers?: Record<string, string> };
     operations: OperationsConfig;
     result?: ResultConfig;

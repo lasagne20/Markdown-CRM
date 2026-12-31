@@ -10,7 +10,7 @@ export type { IngestOptions, IngestResult } from './utils/Email/EmailIngestion';
 export { DashboardRenderer } from './display/DashboardRenderer';
 
 // Configurable integrations (invoicing, llm, custom)
-export * from './integrations/types';
+export * from './integrations/interfaces';
 export { PlaceholderResolver, pickPath } from './integrations/PlaceholderResolver';
 export { AuthManager } from './integrations/AuthManager';
 export { IntegrationConfigLoader } from './integrations/IntegrationConfigLoader';

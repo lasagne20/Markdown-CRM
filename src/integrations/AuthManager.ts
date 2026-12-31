@@ -7,8 +7,8 @@
  *   invalidable après un 401 pour forcer un nouveau refresh
  */
 
-import { AuthConfig } from './auth';
-import { HttpTransport } from './http';
+import { AuthConfig } from './interfaces/config';
+import { HttpTransport } from './interfaces/http';
 import { PlaceholderResolver, pickPath } from './PlaceholderResolver';
 
 export class AuthManager {

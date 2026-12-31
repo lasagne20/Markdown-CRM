@@ -16,9 +16,9 @@ import { PlaceholderResolver, pickPath } from './PlaceholderResolver';
 import {
     EndpointSpec,
     IntegrationConfig
-} from './config';
-import { FlowParams } from './flows';
-import { HttpTransport, HttpResponse } from './http';
+} from './interfaces/config';
+import { FlowParams } from './interfaces/flows';
+import { HttpTransport, HttpResponse } from './interfaces/http';
 
 interface CallResult {
     value: any;

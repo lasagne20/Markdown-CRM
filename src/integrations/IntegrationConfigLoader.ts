@@ -10,7 +10,7 @@
 import * as yaml from 'js-yaml';
 import { Vault } from '../vault/Vault';
 import { IFile } from '../interfaces/IApp';
-import { IntegrationConfig } from './config';
+import { IntegrationConfig } from './interfaces/config';
 
 /** Opérations requises par la capability invoicing */
 const INVOICING_REQUIRED_OPERATIONS = [

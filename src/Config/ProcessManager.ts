@@ -5,7 +5,7 @@ import { ClassConfig } from './interfaces';
 import { Data } from '../vault/Data';
 import { IFile } from '../interfaces/IApp';
 import { TemplateEngine } from './TemplateEngine';
-import { WriteBackRule, WriteBackScalarRule } from '../integrations/flows';
+import { WriteBackRule, WriteBackScalarRule } from '../integrations/interfaces/flows';
 
 /**
  * Process trigger types
