@@ -27,6 +27,12 @@ export interface PropertyConfig {
      * avec l'entrée comme contexte ({entry.champ} dans les `with`).
      */
     entryButtons?: Array<{ label?: string; icon?: string; process?: string; className?: string }>;
+    /**
+     * Pour ObjectProperty - boutons rendus dans l'en-tête, juste après
+     * le "+" (ex: "Générer devis" au niveau des financeurs). Le process
+     * s'exécute sans contexte d'entrée.
+     */
+    headerButtons?: Array<{ label?: string; icon?: string; process?: string; className?: string }>;
     derivedFrom?: string; // Pour RangeDateProperty - chemin des dates dérivées (ex: "animations.date") : range min-max calculé, readonly quand résolu
 }
 

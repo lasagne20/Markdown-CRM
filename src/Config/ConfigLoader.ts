@@ -336,6 +336,9 @@ export class ConfigLoader {
                 if (config.entryButtons) {
                     objOptions.entryButtons = config.entryButtons;
                 }
+                if (config.headerButtons) {
+                    objOptions.headerButtons = config.headerButtons;
+                }
                 return new ObjectProperty(propertyName, this.vault, objProperties, objOptions);
             
             case 'RatingProperty':

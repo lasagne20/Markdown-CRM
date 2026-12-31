@@ -25,6 +25,12 @@ export class ObjectProperty extends Property{
      * comme contexte ({entry.champ} dans les `with` des actions).
      */
     public entryButtons?: Array<{ label?: string; icon?: string; process?: string; className?: string }>;
+    /**
+     * Boutons rendus dans l'en-tête, juste après le "+" (ex: "Générer
+     * devis" au niveau des financeurs). Le process s'exécute sans
+     * contexte d'entrée (bouton global de la propriété).
+     */
+    public headerButtons?: Array<{ label?: string; icon?: string; process?: string; className?: string }>;
     protected containerElement?: HTMLDivElement; // Store container reference for reliable reload
 
     constructor(name: string, vault: Vault, properties: { [key: string]: Property }, args: { allowMove?: boolean, appendFirst?: boolean, tooltip?: string, display?: string, displayContainer?: DisplayContainer, [key: string]: any} = {}) {
@@ -440,12 +446,13 @@ export class ObjectProperty extends Property{
     }
 
     /**
-     * Bouton d'entrée (entryButtons) : le clic émet un évènement
+     * Bouton (entryButtons / headerButtons) : le clic émet un évènement
      * "crm-entry-process" qui remonte jusqu'au DisplayRenderer de la
      * fiche, qui exécute le process avec l'entrée cliquée comme
-     * contexte ({entry.champ} dans les `with` des actions).
+     * contexte ({entry.champ} dans les `with` des actions). Sans
+     * entrée (bouton d'en-tête), le process s'exécute tel quel.
      */
-    createEntryButton(buttonConfig: { label?: string; icon?: string; process?: string; className?: string }, entry: any): HTMLButtonElement {
+    createEntryButton(buttonConfig: { label?: string; icon?: string; process?: string; className?: string }, entry?: any): HTMLButtonElement {
         const button = document.createElement("button");
         button.classList.add("metadata-object-entry-button");
         button.textContent = buttonConfig.label || "Action";
@@ -687,7 +694,18 @@ export class ObjectProperty extends Property{
           // Ajouter le bouton d'ajout
           const addButton = this.createAddButton(values, update, container);
           headerRow.appendChild(addButton);
-  
+
+          // Boutons d'en-tête, juste après le "+" (ex: "Générer devis")
+          if (this.headerButtons && this.headerButtons.length) {
+              const headerButtons = document.createElement("div");
+              headerButtons.classList.add("metadata-object-header-buttons");
+              for (const buttonConfig of this.headerButtons) {
+                  headerButtons.appendChild(
+                      this.createEntryButton(buttonConfig, undefined));
+              }
+              headerRow.appendChild(headerButtons);
+          }
+
           container.appendChild(headerRow);
       }
   
