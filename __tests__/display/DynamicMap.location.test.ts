@@ -222,6 +222,38 @@ describe('DynamicMap - locationProperty (coords depuis geo.json)', () => {
         }
     });
 
+    test("Cache de géocoding : la même adresse ne re-geocode pas au rendu suivant", async () => {
+        // Guidelines Obsidian : pas d'appels réseau inutiles répétés.
+        // Nominatim simulé
+        (global as any).fetch = jest.fn().mockResolvedValue({
+            ok: true,
+            json: async () => [{ lat: '44.1234', lon: '5.4321' }]
+        });
+
+        try {
+            const action = fakeClasse('Action chez l institution', 'Action', {
+                clients: [{ client: '[[Institution sans lieu]]' }],
+                adress: '1 bis Rue Humbert 38520 Le Bourg d\'Oisans'
+            });
+            const item = {
+                ...baseItem,
+                coordinates: { locationProperty: 'clients[0].client', address: 'adress' }
+            };
+
+            // Premier rendu : un appel réseau, marqueur posé
+            await DynamicMap.fromConfig(item, mockVault, container, [action], undefined);
+            expect((global as any).fetch).toHaveBeenCalledTimes(1);
+            expect(L.marker).toHaveBeenCalledWith([44.1234, 5.4321], expect.any(Object));
+
+            // Deuxième rendu de la même carte : résultat servi depuis le
+            // cache, AUCUN nouvel appel Nominatim
+            await DynamicMap.fromConfig(item, mockVault, container, [action], undefined);
+            expect((global as any).fetch).toHaveBeenCalledTimes(1);
+        } finally {
+            delete (global as any).fetch;
+        }
+    });
+
     test("PLANTE : boundary.property pointe vers le Lieu lié -> contour geo.json", async () => {
         fakesByName['38 - Isère'] = fakeClasse('38 - Isère', 'Département');
         const partenariat = fakeClasse('Partenariat TE38', 'Partenariat', {

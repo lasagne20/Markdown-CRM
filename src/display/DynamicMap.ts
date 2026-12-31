@@ -96,6 +96,7 @@ export class DynamicMap {
 
     static clearGeoCache(): void {
         DynamicMap.geoEntriesCache.clear();
+        DynamicMap.geocodeCache.clear();
     }
 
     static async loadGeoEntries(vault: Vault, item?: MapDisplayItem, explicitSource?: string): Promise<any[]> {
@@ -375,9 +376,25 @@ export class DynamicMap {
     }
 
     /**
-     * Geocode address using OpenStreetMap Nominatim API
+     * Geocoding results cache (address -> coords, or null when Nominatim
+     * found nothing): the same address must not hit the network again on
+     * every render of the map. Obsidian's plugin guidelines call out
+     * unnecessary network requests, and Nominatim's usage policy is
+     * strict. Network failures are NOT cached (a retry is legitimate).
+     * Cleared with the other geo caches (clearGeoCache).
+     */
+    private static geocodeCache = new Map<string, { lat: number; lng: number } | null>();
+
+    /**
+     * Geocode address using OpenStreetMap Nominatim API.
+     * Only reached as a LAST RESORT (see convertFilesToMarkers): after the
+     * user opened the map and the offline Lieu chain failed to resolve.
      */
     private static async geocodeAddress(address: string): Promise<{ lat: number; lng: number } | null> {
+        const cacheKey = address.trim().toLowerCase();
+        if (DynamicMap.geocodeCache.has(cacheKey)) {
+            return DynamicMap.geocodeCache.get(cacheKey) ?? null;
+        }
         try {
             const encodedAddress = encodeURIComponent(address);
             const url = `https://nominatim.openstreetmap.org/search?q=${encodedAddress}&format=json&limit=1`;
@@ -396,12 +413,15 @@ export class DynamicMap {
             
             if (data && data.length > 0) {
                 const result = data[0];
-                return {
+                const coords = {
                     lat: parseFloat(result.lat),
                     lng: parseFloat(result.lon)
                 };
+                DynamicMap.geocodeCache.set(cacheKey, coords);
+                return coords;
             }
             
+            DynamicMap.geocodeCache.set(cacheKey, null);
             return null;
         } catch (error) {
             console.warn(`Geocoding failed for address "${address}":`, error);

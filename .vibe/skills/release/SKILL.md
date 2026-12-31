@@ -30,6 +30,31 @@ Lister les changelog des commits depuis le dernier tag (`git log --oneline <dern
 
 Si la version ajoute un widget, une option de config ou change un comportement utilisateur → mettre à jour la doc AVANT le bump. Les fichiers modifiés sont commités avec la release (étape 4).
 
+### 0 bis. Validation Obsidian — store communautaire (obligatoire, avant le bump)
+
+Références officielles : Developer policies (docs.obsidian.md/Developer+policies), Plugin guidelines (docs.obsidian.md → Plugins/Releasing/Plugin guidelines), et la validation automatique de la soumission (obsidianmd/obsidian-releases, workflow validate-plugin-entry.yml). Auditer le diff depuis le dernier tag (`git diff <dernier tag>..HEAD -- src main.ts`) :
+
+**Appels réseau (point le plus contrôlé)**
+- Uniquement après une action utilisateur (clic bouton, ouverture d'un onglet/rendu demandé) — jamais de polling/timeout automatique
+- Passer par `requestUrl` d'Obsidian quand c'est possible (intégrations) ; `fetch` direct accepté pour les API publiques
+- Résultats mis en cache quand la même requête se répète entre les rendus (ex. géocoding Nominatim : cache de session dans DynamicMap)
+- Erreurs réseau gérées silencieusement (pas de crash), pas de donnée utilisateur envoyée ailleurs que le service explicitement configuré
+
+**Fichiers**
+- Écritures uniquement DANS le vault (updateLinksOnRename, fusions data : OK)
+- Aucune écriture hors vault, aucun accès disque direct contournant l'API Obsidian
+
+**Code**
+- Pas d'usage de l'app global (`window.app`) : uniquement `this.app`
+- Pas de `console.log` de debug dans le code publié (warnings/erreurs seulement)
+- Pas d'eval, pas d'innerHTML sur du contenu non maîtrisé
+
+**Mécanique de soumission (déjà connue, re-vérifier)**
+- Tag de release = version du manifest.json, SANS préfixe « v »
+- `main.js` à la racine du repo, `manifest.json` valide (id sans « obsidian », description finissant par une ponctuation), `versions.json` à jour
+
+Tout écart → corriger avant le bump et re-passer les tests (`npm test` lib + plugin, `npx tsc --noEmit`).
+
 ### 1. Bump de version
 
 ```bash
