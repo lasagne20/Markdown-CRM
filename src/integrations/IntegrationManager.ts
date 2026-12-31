@@ -15,11 +15,10 @@ import { IntegrationConfigLoader } from './IntegrationConfigLoader';
 import { PlaceholderResolver, pickPath } from './PlaceholderResolver';
 import {
     EndpointSpec,
-    FlowParams,
-    HttpTransport,
-    HttpResponse,
     IntegrationConfig
-} from './types';
+} from './config';
+import { FlowParams } from './flows';
+import { HttpTransport, HttpResponse } from './http';
 
 interface CallResult {
     value: any;

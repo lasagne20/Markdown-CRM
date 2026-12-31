@@ -10,7 +10,7 @@
  */
 
 import { AuthManager } from '../../src/integrations/AuthManager';
-import { AuthConfig } from '../../src/integrations/types';
+import { AuthConfig } from '../../src/integrations/auth';
 
 describe('AuthManager', () => {
     describe('static-key', () => {
