@@ -170,6 +170,58 @@ describe('DynamicMap - locationProperty (coords depuis geo.json)', () => {
         expect(L.marker).not.toHaveBeenCalled();
     });
 
+    test("Ordre des fallbacks : Lieu résolu -> adresse NON géocodée (pas de fetch)", async () => {
+        const fetchMock = jest.fn();
+        (global as any).fetch = fetchMock;
+
+        try {
+            const action = fakeClasse('Fête de la science', 'Action', {
+                clients: [{ client: '[[26700 - Pierrelatte]]' }],
+                adress: '1 rue du Test 26200 Pierrelatte'
+            });
+            const item = {
+                ...baseItem,
+                coordinates: { locationProperty: 'clients[0].client', address: 'adress' }
+            };
+
+            await DynamicMap.fromConfig(item, mockVault, container, [action], undefined);
+
+            // Le marqueur reste sur les coords geo.json du Lieu
+            expect(L.marker).toHaveBeenCalledWith([44.3764, 4.6989], expect.any(Object));
+            // L'adresse n'est géocodée qu'en dernier recours : pas d'appel réseau
+            expect(fetchMock).not.toHaveBeenCalled();
+        } finally {
+            delete (global as any).fetch;
+        }
+    });
+
+    test("Ordre des fallbacks : Lieu non résolu + adresse -> géocoding en dernier recours", async () => {
+        // Nominatim simulé
+        (global as any).fetch = jest.fn().mockResolvedValue({
+            ok: true,
+            json: async () => [{ lat: '44.1234', lon: '5.4321' }]
+        });
+
+        try {
+            const action = fakeClasse('Action chez l institution', 'Action', {
+                clients: [{ client: '[[Institution sans lieu]]' }],
+                adress: '1 bis Rue Humbert 38520 Le Bourg d\'Oisans'
+            });
+            const item = {
+                ...baseItem,
+                coordinates: { locationProperty: 'clients[0].client', address: 'adress' }
+            };
+
+            await DynamicMap.fromConfig(item, mockVault, container, [action], undefined);
+
+            // La chaîne Lieu échoue -> l'adresse est géocodée
+            expect((global as any).fetch).toHaveBeenCalled();
+            expect(L.marker).toHaveBeenCalledWith([44.1234, 5.4321], expect.any(Object));
+        } finally {
+            delete (global as any).fetch;
+        }
+    });
+
     test("PLANTE : boundary.property pointe vers le Lieu lié -> contour geo.json", async () => {
         fakesByName['38 - Isère'] = fakeClasse('38 - Isère', 'Département');
         const partenariat = fakeClasse('Partenariat TE38', 'Partenariat', {

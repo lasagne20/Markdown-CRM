@@ -266,7 +266,21 @@ export class DynamicMap {
                     }
                 }
                 
-                // If no direct coordinates, try geocoding from address
+                // If no direct coordinates, resolve the location property: the
+                // file's Lieu (commune/institution) with coordinates from geo.json.
+                // Offline and fast, so it takes priority over address geocoding.
+                if ((lat === undefined || lng === undefined) && item.coordinates.locationProperty && geoEntries && geoEntries.length > 0) {
+                    const resolved = await DynamicMap.resolveLocationCoords(
+                        file, item.coordinates.locationProperty, propertyNavigator, geoEntries
+                    );
+                    if (resolved) {
+                        lat = resolved.lat;
+                        lng = resolved.lng;
+                    }
+                }
+                
+                // Last resort: geocode from the address (online, Nominatim).
+                // Only reached when the Lieu chain did not resolve.
                 if ((lat === undefined || lng === undefined) && item.coordinates.address) {
                     const addressValue = await file.getPropertyValue(item.coordinates.address);
                     if (addressValue) {
@@ -283,18 +297,6 @@ export class DynamicMap {
                     }
                 }
                 
-                // If no direct coordinates, resolve the location property: the
-                // file's Lieu (commune/institution) with coordinates from geo.json
-                if ((lat === undefined || lng === undefined) && item.coordinates.locationProperty && geoEntries && geoEntries.length > 0) {
-                    const resolved = await DynamicMap.resolveLocationCoords(
-                        file, item.coordinates.locationProperty, propertyNavigator, geoEntries
-                    );
-                    if (resolved) {
-                        lat = resolved.lat;
-                        lng = resolved.lng;
-                    }
-                }
-
                 // Skip if no coordinates found
                 if (lat === undefined || lng === undefined) {
                     continue;
