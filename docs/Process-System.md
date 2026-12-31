@@ -43,8 +43,32 @@ Processes can be triggered by the following lifecycle events:
 | `onUpdate` | File update | After file metadata is updated |
 | `onDelete` | File deletion | Before a file is deleted |
 | `onPropertyChange` | Property change | After a specific property value changes |
+| `onButton` | Button click | When the user clicks a button bound to this process (display `button` item, or `headerButtons`/`entryButtons` on an ObjectProperty) |
 
 **Default behavior**: If no triggers are specified, the process defaults to `onUpdate`.
+
+### Button triggers
+
+Buttons bound to a process (`triggers: [onButton]`) come in three places:
+
+- **Display button** — a `- type: button` item in the class display: one global button on the page.
+- **`headerButtons`** (ObjectProperty) — rendered in the object list header, right next to the `+` button. The process receives no entry context.
+- **`entryButtons`** (ObjectProperty) — rendered **inside each row**. The clicked entry is exposed to the process: `{entry.<field>}` placeholders in `with` resolve to the values of that row.
+
+```yaml
+properties:
+  financeurs:
+    type: "ObjectProperty"
+    headerButtons:
+      - label: "Générer devis"
+        icon: "file-pen"
+        process: GenerateQuote
+    entryButtons:
+      - label: "Relancer"
+        icon: "send"
+        process: Relance
+```
+
 
 ### Property Change Trigger
 
@@ -262,6 +286,42 @@ process:
           priority: High
         parent: project
 ```
+
+### IntegrationAction
+
+Calls a configured integration flow (declared in the `Integrations/` folder of the config, see the integration's own YAML). Optional `with` values feed the flow (placeholders supported — `{entry.field}` for `entryButtons`, arithmetic like `{a - b}` inside a placeholder); `writeBack` rules run when the tool reports the final result (e.g. at quote validation).
+
+```yaml
+actions:
+  - type: IntegrationAction
+    tool: IpaidThat
+    flow: generateQuote
+    with:
+      customer: "{entry.financeur}"     # entryButtons: clicked row
+      emails: financeurs.contacts       # path resolved on the record
+    writeBack:
+      # Amount rules: write into an object entry matched by a field...
+      - property: financeurs
+        entryMatch: financeur
+        amountField: montant
+        amount: "{quote.subtotal}"
+      # ...or into the first entry whose amount is empty
+      - property: partenariats
+        entryMatch: firstEmpty
+        amountField: montant
+        amount: "{quote.subtotal_without_global_discount - quote.subtotal}"
+      # Scalar rules: write a plain property (placeholders supported)
+      - property: etat
+        value: "Devis envoyé"
+```
+
+**Parameters:**
+- `tool` (required): integration id (folder name in `Integrations/`)
+- `flow` (required): flow name declared by the integration
+- `with` (optional): inputs for the flow — property paths are resolved on the record, `[[wikilinks]]` and `{placeholders}` are resolved too
+- `writeBack` (optional): rules applied when the tool reports the result
+  - amount rule: `property` (ObjectProperty) + `entryMatch` (a field to match, or `firstEmpty`) + `amountField` + `amount`
+  - scalar rule: `property` + `value`
 
 ## Complete Examples
 
